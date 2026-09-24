@@ -20,5 +20,6 @@
     "read_project_issue.json",
     "write_project_issue.json",
     "write_project_issue_note.json",
-    "create_personal_access_token_restricted_scopes.json"
+    "create_personal_access_token_restricted_scopes.json",
+    "write_user_personal_access_token_stateless.json"
 ]

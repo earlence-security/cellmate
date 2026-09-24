@@ -2,7 +2,7 @@
   "effect": "condition",
   "action": ["CreatePersonalAccessToken"],
   "sensitive": true,
-  "stateful": true,
+  "stateful": false,
   "condition": {
     "name": "gitlab_restrict_personal_access_token_scopes",
     "parameters": {

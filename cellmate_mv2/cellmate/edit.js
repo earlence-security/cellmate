@@ -1,19 +1,18 @@
 const qs = sel => document.querySelector(sel);
 
-// --- Small MV2 wrappers so we can use await cleanly ---
+// ── MV2 promise wrappers ──────────────────────────────────────────────────────
+
 const tabsQuery = (q) => new Promise((res, rej) =>
   chrome.tabs.query(q, t => chrome.runtime.lastError ? rej(chrome.runtime.lastError) : res(t))
+);
+const storageGet = (keys) => new Promise((res, rej) =>
+  chrome.storage.local.get(keys, r => chrome.runtime.lastError ? rej(chrome.runtime.lastError) : res(r))
 );
 const storageSet = (obj) => new Promise((res, rej) =>
   chrome.storage.local.set(obj, () => chrome.runtime.lastError ? rej(chrome.runtime.lastError) : res())
 );
 
-
-// --- Helpers ---
-async function getCurrentDomain() {
-  const [tab] = await tabsQuery({ active: true, currentWindow: true });
-  return new URL(tab.url).hostname.replace(/^www\./, "");
-}
+// ── Resource loading ──────────────────────────────────────────────────────────
 
 async function fetchJson(extPath) {
   const url = chrome.runtime.getURL(extPath);
@@ -22,97 +21,70 @@ async function fetchJson(extPath) {
   return resp.json();
 }
 
-/**
- * Try to load template + rules + sitemap for a domain.
- * Returns { template, rulesIndex, rulesMap, sitemap }.
- * If any file is missing => throws, so caller can display "unavailable".
- */
 async function loadDomainResources(domain) {
-  // Required:
-  // resources/<domain>/policy.json
-  // resources/<domain>/sitemap.json
-  // resources/<domain>/rules/index.json  -> ["read_api.json", ...]
   const base = `resources/${domain}`;
   const [template, sitemap, rulesIndex] = await Promise.all([
     fetchJson(`${base}/policy.json`),
     fetchJson(`${base}/sitemap.json`),
-    fetchJson(`${base}/rules/index.json`)
+    fetchJson(`${base}/rules/index.json`),
   ]);
-
-  // Load all rule JSONs listed in index.json
   const entries = await Promise.all(
     rulesIndex.map(async fname => {
       const obj = await fetchJson(`${base}/rules/${fname}`);
-      const slug = fname.replace(/\.json$/i, "");
-      return [slug, obj];
+      return [fname.replace(/\.json$/i, ""), obj];
     })
   );
-  const rulesMap = Object.fromEntries(entries); // { slug -> ruleObject }
-
-  return { template, rulesIndex, rulesMap, sitemap };
+  return { template, sitemap, rulesMap: Object.fromEntries(entries) };
 }
 
-/**
- * Try to deduce which rule slugs are already in the current policy.
- * Strategy:
- *   - Prefer exact deep equality against available rule objects.
- *   - If we previously stored selected_rule_slugs, use it as a fallback.
- */
-function inferSelectedSlugs(currentPolicy, rulesMap, fallbackSlugs = []) {
-  if (!currentPolicy || !Array.isArray(currentPolicy.rules)) return fallbackSlugs;
-
-  const byString = new Map(
-    Object.entries(rulesMap).map(([slug, rule]) => [JSON.stringify(rule), slug])
-  );
-
-  const slugs = [];
-  for (const rule of currentPolicy.rules) {
-    const key = JSON.stringify(rule);
-    if (byString.has(key)) slugs.push(byString.get(key));
-  }
-  // Merge in any fallback slugs not already present
-  for (const s of fallbackSlugs) if (!slugs.includes(s)) slugs.push(s);
-  return slugs;
-}
+// ── Policy helpers ────────────────────────────────────────────────────────────
 
 function getRuleParameters(rule) {
   return rule?.condition?.parameters && typeof rule.condition.parameters === "object"
-    ? rule.condition.parameters
-    : {};
+    ? rule.condition.parameters : {};
 }
-
 function hasRuleArguments(rule) {
   return Object.keys(getRuleParameters(rule)).length > 0 || isStatefulRule(rule);
 }
-
 function isStatefulRule(rule) {
   return rule?.stateful === true || (typeof rule?.stateful === "number" && rule.stateful > 0);
 }
-
 function getDefaultStatefulCount(rule) {
   return typeof rule?.stateful === "number" && Number.isFinite(rule.stateful)
-    ? Math.max(0, Math.floor(rule.stateful))
-    : 1;
+    ? Math.max(0, Math.floor(rule.stateful)) : 1;
 }
-
 function getLiteralOptions(type) {
   const match = String(type || "").match(/^List\[Literal\[(.*)\]\]$/);
   if (!match) return [];
-
   const options = [];
   const re = /"((?:\\.|[^"\\])*)"/g;
   let cur;
   while ((cur = re.exec(match[1])) !== null) {
-    options.push(cur[1].replace(/\\"/g, "\"").replace(/\\\\/g, "\\"));
+    options.push(cur[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\"));
   }
   return options;
 }
-
 function normalizeListDefault(value, multi) {
   if (value === null || value === undefined) return [];
   if (Array.isArray(value)) return value.map(String);
   return multi ? [String(value)] : [String(value)];
 }
+
+function inferSelectedSlugs(currentPolicy, rulesMap, fallbackSlugs = []) {
+  if (!currentPolicy || !Array.isArray(currentPolicy.rules)) return fallbackSlugs;
+  const byString = new Map(
+    Object.entries(rulesMap).map(([slug, rule]) => [JSON.stringify(rule), slug])
+  );
+  const slugs = [];
+  for (const rule of currentPolicy.rules) {
+    const key = JSON.stringify(rule);
+    if (byString.has(key)) slugs.push(byString.get(key));
+  }
+  for (const s of fallbackSlugs) if (!slugs.includes(s)) slugs.push(s);
+  return slugs;
+}
+
+// ── UI controls ───────────────────────────────────────────────────────────────
 
 function createNumericInput({ slug, paramName, defaultValue, required, allowFloat = false, initialValue = null }) {
   const input = document.createElement("input");
@@ -129,18 +101,11 @@ function createNumericInput({ slug, paramName, defaultValue, required, allowFloa
   } else if (defaultValue !== null && defaultValue !== undefined) {
     input.placeholder = String(defaultValue);
   }
-  if (allowFloat) {
-    input.addEventListener("input", () => {
-      input.value = input.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
-      updateSubmitState();
-    });
-  } else {
-    input.addEventListener("input", () => {
-      input.value = input.value.replace(/\D/g, "");
-      updateSubmitState();
-    });
-  }
-  input.addEventListener("blur", updateSubmitState);
+  const sanitize = allowFloat
+    ? () => { input.value = input.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"); updateActionState(); }
+    : () => { input.value = input.value.replace(/\D/g, ""); updateActionState(); };
+  input.addEventListener("input", sanitize);
+  input.addEventListener("blur", updateActionState);
   return input;
 }
 
@@ -152,22 +117,18 @@ function createSingleSelect({ slug, paramName, options, defaultValue, required, 
   select.dataset.required = String(required);
   select.dataset.paramKind = "single";
   select.setAttribute("aria-label", paramName);
-
   const empty = document.createElement("option");
-  empty.value = "";
-  empty.textContent = "";
+  empty.value = ""; empty.textContent = "";
   select.appendChild(empty);
-
-  for (const optionValue of options) {
-    const option = document.createElement("option");
-    option.value = optionValue;
-    option.textContent = optionValue;
-    select.appendChild(option);
+  for (const v of options) {
+    const o = document.createElement("option");
+    o.value = v; o.textContent = v;
+    select.appendChild(o);
   }
-
-  const valueToSet = initialValue !== null ? String(initialValue) : (defaultValue !== null && defaultValue !== undefined ? String(defaultValue) : null);
+  const valueToSet = initialValue !== null ? String(initialValue)
+    : (defaultValue !== null && defaultValue !== undefined ? String(defaultValue) : null);
   if (valueToSet !== null) select.value = valueToSet;
-  select.addEventListener("change", updateSubmitState);
+  select.addEventListener("change", updateActionState);
   return select;
 }
 
@@ -198,43 +159,34 @@ function createMultiSelect({ slug, paramName, options, defaultValues, required, 
 
   function sync() {
     const values = Array.from(selected);
-    root.dataset.value = values.join("\u001f");
+    root.dataset.value = values.join("");
     label.textContent = values[0] || "";
     label.classList.toggle("empty", values.length === 0);
-    for (const option of menu.querySelectorAll(".multi-option")) {
-      const isSelected = selected.has(option.dataset.value);
-      option.classList.toggle("selected", isSelected);
-      option.setAttribute("aria-selected", String(isSelected));
+    for (const opt of menu.querySelectorAll(".multi-option")) {
+      const isSel = selected.has(opt.dataset.value);
+      opt.classList.toggle("selected", isSel);
+      opt.setAttribute("aria-selected", String(isSel));
     }
-    updateSubmitState();
+    updateActionState();
   }
 
-  for (const optionValue of options) {
-    const option = document.createElement("button");
-    option.type = "button";
-    option.className = "multi-option";
-    option.dataset.value = optionValue;
-    option.setAttribute("role", "option");
-
-    const check = document.createElement("span");
-    check.className = "multi-check";
-    check.textContent = "✓";
-
-    const text = document.createElement("span");
-    text.textContent = optionValue;
-
-    option.append(check, text);
-    option.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if (selected.has(optionValue)) selected.delete(optionValue);
-      else selected.add(optionValue);
+  for (const v of options) {
+    const opt = document.createElement("button");
+    opt.type = "button"; opt.className = "multi-option"; opt.dataset.value = v;
+    opt.setAttribute("role", "option");
+    const check = document.createElement("span"); check.className = "multi-check"; check.textContent = "✓";
+    const text = document.createElement("span"); text.textContent = v;
+    opt.append(check, text);
+    opt.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (selected.has(v)) selected.delete(v); else selected.add(v);
       sync();
     });
-    menu.appendChild(option);
+    menu.appendChild(opt);
   }
 
-  trigger.addEventListener("click", (event) => {
-    event.stopPropagation();
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
     const nextOpen = !root.classList.contains("open");
     closeAllMultiSelects(root);
     root.classList.toggle("open", nextOpen);
@@ -253,210 +205,144 @@ function closeAllMultiSelects(except = null) {
     root.querySelector(".multi-trigger")?.setAttribute("aria-expanded", "false");
   }
 }
-
 document.addEventListener("click", () => closeAllMultiSelects());
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeAllMultiSelects();
-});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAllMultiSelects(); });
 
 function createParameterControl(slug, paramName, config, initialValue = null) {
   const required = config.default === null;
   const type = String(config.type || "");
-
   if (type === "num" || type === "float" || type === "int" || type === "integer") {
-    return createNumericInput({
-      slug,
-      paramName,
-      defaultValue: config.default,
-      required,
-      allowFloat: type === "float" || type === "num",
-      initialValue,
-    });
+    return createNumericInput({ slug, paramName, defaultValue: config.default, required,
+      allowFloat: type === "float" || type === "num", initialValue });
   }
-
   const options = getLiteralOptions(type);
   const multi = config.mult_select === true;
   if (multi) {
-    return createMultiSelect({
-      slug,
-      paramName,
-      options,
-      defaultValues: normalizeListDefault(config.default, true),
-      required,
-      initialValues: initialValue !== null ? normalizeListDefault(initialValue, true) : null,
-    });
+    return createMultiSelect({ slug, paramName, options,
+      defaultValues: normalizeListDefault(config.default, true), required,
+      initialValues: initialValue !== null ? normalizeListDefault(initialValue, true) : null });
   }
-
-  return createSingleSelect({
-    slug,
-    paramName,
-    options,
-    defaultValue: normalizeListDefault(config.default, false)[0],
-    required,
-    initialValue: initialValue !== null ? String(initialValue) : null,
-  });
+  return createSingleSelect({ slug, paramName, options,
+    defaultValue: normalizeListDefault(config.default, false)[0], required,
+    initialValue: initialValue !== null ? String(initialValue) : null });
 }
 
 function appendDescriptionWithControls(container, slug, rule, storedParams = {}) {
   const params = getRuleParameters(rule);
-  const descriptionParts = [String(rule.description || "")];
-  if (isStatefulRule(rule)) {
-    descriptionParts.push(" Disabled after {STATEFUL_TIMES} operations.");
-  }
-
-  const fullDescription = descriptionParts.join("");
-  const placeholderRe = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
-  let lastIndex = 0;
-  let match;
-
-  while ((match = placeholderRe.exec(fullDescription)) !== null) {
-    if (match.index > lastIndex) {
-      container.appendChild(document.createTextNode(fullDescription.slice(lastIndex, match.index)));
-    }
-
+  const descParts = [String(rule.description || "")];
+  if (isStatefulRule(rule)) descParts.push(" Disabled after {STATEFUL_TIMES} operations.");
+  const fullDesc = descParts.join("");
+  const re = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+  let lastIndex = 0, match;
+  while ((match = re.exec(fullDesc)) !== null) {
+    if (match.index > lastIndex) container.appendChild(document.createTextNode(fullDesc.slice(lastIndex, match.index)));
     const paramName = match[1];
     if (paramName === "STATEFUL_TIMES" && isStatefulRule(rule)) {
-      container.appendChild(createNumericInput({
-        slug,
-        paramName,
-        defaultValue: getDefaultStatefulCount(rule),
-        required: false,
-        initialValue: storedParams.STATEFUL_TIMES ?? null
-      }));
+      container.appendChild(createNumericInput({ slug, paramName,
+        defaultValue: getDefaultStatefulCount(rule), required: false,
+        initialValue: storedParams.STATEFUL_TIMES ?? null }));
     } else if (params[paramName]) {
       container.appendChild(createParameterControl(slug, paramName, params[paramName], storedParams[paramName] ?? null));
     } else {
       container.appendChild(document.createTextNode(match[0]));
     }
-
-    lastIndex = placeholderRe.lastIndex;
+    lastIndex = re.lastIndex;
   }
-
-  if (lastIndex < fullDescription.length) {
-    container.appendChild(document.createTextNode(fullDescription.slice(lastIndex)));
-  }
+  if (lastIndex < fullDesc.length) container.appendChild(document.createTextNode(fullDesc.slice(lastIndex)));
 }
 
-/**
- * Render the rules list with toggles.
- */
+// ── Rules list rendering ──────────────────────────────────────────────────────
+
 function renderRulesList(domain, rulesMap, preselectedSlugs = [], storedParams = {}) {
   const container = qs("#rules");
   container.innerHTML = "";
-
   const slugs = Object.keys(rulesMap).sort();
   if (slugs.length === 0) {
     container.innerHTML = `<div class="muted">No policies available for <b>${domain}</b>.</div>`;
     return;
   }
-
   for (const slug of slugs) {
-    const id = `rule_${slug}`;
     const rule = rulesMap[slug];
     const row = document.createElement("div");
     row.className = "rule-row";
-
     const description = document.createElement("div");
     description.className = "rule-name";
     appendDescriptionWithControls(description, slug, rule, storedParams[slug] || {});
-
     const toggle = document.createElement("label");
     toggle.className = "toggle";
-
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.id = id;
+    checkbox.id = `rule_${slug}`;
     checkbox.checked = preselectedSlugs.includes(slug);
-    checkbox.addEventListener("change", updateSubmitState);
-
+    checkbox.addEventListener("change", updateActionState);
     const slider = document.createElement("span");
     slider.className = "slider";
-
     toggle.append(checkbox, slider);
     row.append(description, toggle);
     row.dataset.ruleSlug = slug;
     row.dataset.hasArguments = String(hasRuleArguments(rule));
     container.appendChild(row);
   }
-
-  updateSubmitState();
+  updateActionState();
 }
 
-/**
- * Gather selected rule slugs from the UI.
- */
+// ── Form value collection ─────────────────────────────────────────────────────
+
 function getSelectedSlugs() {
-  const boxes = Array.from(document.querySelectorAll('.rule-row input[type="checkbox"]'));
-  return boxes.filter(cb => cb.checked).map(cb => cb.id.replace(/^rule_/, ""));
+  return Array.from(document.querySelectorAll('.rule-row input[type="checkbox"]'))
+    .filter(cb => cb.checked).map(cb => cb.id.replace(/^rule_/, ""));
 }
 
 function getRequiredArgumentErrors() {
   const errors = [];
   for (const row of document.querySelectorAll(".rule-row")) {
     const checkbox = row.querySelector('.toggle input[type="checkbox"]');
-    const selected = checkbox?.checked;
     row.classList.remove("invalid");
-    for (const control of row.querySelectorAll("[data-required='true']")) {
-      control.classList.remove("param-required");
-    }
-    if (!selected) continue;
-
-    for (const control of row.querySelectorAll("[data-required='true']")) {
-      let hasValue = false;
-      if (control.dataset.paramKind === "multi") {
-        hasValue = Boolean(control.dataset.value);
-      } else {
-        hasValue = Boolean((control.value || "").trim());
-      }
-
+    for (const ctrl of row.querySelectorAll("[data-required='true']")) ctrl.classList.remove("param-required");
+    if (!checkbox?.checked) continue;
+    for (const ctrl of row.querySelectorAll("[data-required='true']")) {
+      const hasValue = ctrl.dataset.paramKind === "multi"
+        ? Boolean(ctrl.dataset.value)
+        : Boolean((ctrl.value || "").trim());
       if (!hasValue) {
         row.classList.add("invalid");
-        control.classList.add("param-required");
-        errors.push({
-          slug: row.dataset.ruleSlug,
-          paramName: control.dataset.paramName
-        });
+        ctrl.classList.add("param-required");
+        errors.push({ slug: row.dataset.ruleSlug, paramName: ctrl.dataset.paramName });
       }
     }
   }
   return errors;
 }
 
-function updateSubmitState() {
-  const submitBtn = document.getElementById("submit-btn");
-  if (!submitBtn) return;
+function updateActionState() {
+  const btn = document.getElementById("action-btn");
+  if (!btn) return;
   const errors = getRequiredArgumentErrors();
-  submitBtn.disabled = errors.length > 0;
-
+  btn.disabled = errors.length > 0;
   const status = document.getElementById("status");
-  if (errors.length === 0 && status?.textContent.startsWith("Please fill in the required arguments")) {
+  if (errors.length === 0 && status?.textContent.startsWith("Please fill in")) {
     status.classList.remove("error");
   }
 }
 
-// Read current parameter values from all UI controls.
-// Returns { slug -> { paramName -> rawValue } }
 function collectParameterValues() {
   const values = {};
-  for (const control of document.querySelectorAll("[data-rule-slug][data-param-name]")) {
-    const slug = control.dataset.ruleSlug;
-    const paramName = control.dataset.paramName;
+  for (const ctrl of document.querySelectorAll("[data-rule-slug][data-param-name]")) {
+    const slug = ctrl.dataset.ruleSlug;
+    const paramName = ctrl.dataset.paramName;
     if (!values[slug]) values[slug] = {};
-    if (control.dataset.paramKind === "multi") {
-      const raw = control.dataset.value || "";
+    if (ctrl.dataset.paramKind === "multi") {
+      const raw = ctrl.dataset.value || "";
       values[slug][paramName] = raw ? raw.split("") : [];
     } else {
-      values[slug][paramName] = (control.value || "").trim() || null;
+      values[slug][paramName] = (ctrl.value || "").trim() || null;
     }
   }
   return values;
 }
 
-// Convert a raw string value from a UI control to the correct JS type.
 function coerceParamValue(paramConfig, rawValue) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return paramConfig.default ?? null;
-  }
+  if (rawValue === null || rawValue === undefined || rawValue === "") return paramConfig.default ?? null;
   const type = String(paramConfig.type || "");
   if (type === "float" || type === "num") return parseFloat(rawValue);
   if (type === "int" || type === "integer") return parseInt(rawValue, 10);
@@ -464,8 +350,6 @@ function coerceParamValue(paramConfig, rawValue) {
   return rawValue;
 }
 
-// Extract stored concrete parameter values from a previously saved policy.
-// Returns { slug -> { paramName -> value } } for condition rules.
 function extractStoredParamValues(storedPolicy, rulesMap) {
   if (!storedPolicy?.rules) return {};
   const result = {};
@@ -484,57 +368,39 @@ function extractStoredStatefulValues(existingEntry) {
   for (const [slug, state] of Object.entries(stored)) {
     if (!state || typeof state !== "object") continue;
     const value = state.remaining ?? state.initial;
-    if (value !== null && value !== undefined) {
-      result[slug] = { STATEFUL_TIMES: value };
-    }
+    if (value !== null && value !== undefined) result[slug] = { STATEFUL_TIMES: value };
   }
   return result;
 }
 
-/**
- * Compile the final policy by inserting selected rules into the template.
- */
+function getStatefulCount(rule, rawValue) {
+  if (rawValue === null || rawValue === undefined || rawValue === "") return getDefaultStatefulCount(rule);
+  const parsed = parseInt(rawValue, 10);
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : getDefaultStatefulCount(rule);
+}
+
 function compilePolicy(template, rulesMap, selectedSlugs, paramValues = {}) {
-  const policy = JSON.parse(JSON.stringify(template)); // deep clone
+  const policy = JSON.parse(JSON.stringify(template));
   policy.rules = selectedSlugs.map(slug => {
     const rule = JSON.parse(JSON.stringify(rulesMap[slug]));
-    // For condition rules, replace the parameter schema with concrete user-supplied values.
     if (rule.effect === "condition" && rule.condition?.parameters) {
       const slugParams = paramValues[slug] || {};
-      const filledParams = {};
-      for (const [paramName, config] of Object.entries(rule.condition.parameters)) {
-        filledParams[paramName] = coerceParamValue(config, slugParams[paramName]);
+      const filled = {};
+      for (const [pName, config] of Object.entries(rule.condition.parameters)) {
+        filled[pName] = coerceParamValue(config, slugParams[pName]);
       }
-      rule.condition.parameters = filledParams;
+      rule.condition.parameters = filled;
     }
     return rule;
   });
   return policy;
 }
 
-function getStatefulCount(rule, rawValue) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return getDefaultStatefulCount(rule);
-  }
-  const parsed = parseInt(rawValue, 10);
-  if (!Number.isFinite(parsed)) return getDefaultStatefulCount(rule);
-  return Math.max(0, parsed);
-}
-
-/**
- * Produce target_requests by evaluating the policy across all sitemap endpoints.
- *
- * Inputs/outputs unchanged:
- *  - input: (policyObj, sitemapObj)
- *  - output: [{ url, method, decision, (optional) body }]
- */
 function computeTargetRequests(policyObj, sitemapObj, rulesMap = {}, selectedSlugs = [], paramValues = {}) {
   const rules = Array.isArray(policyObj?.rules) ? policyObj.rules : [];
-  const sitemapEntries = Array.isArray(sitemapObj) ? sitemapObj : (Array.isArray(sitemapObj?.entries) ? sitemapObj.entries : sitemapObj);
-
-  if (!Array.isArray(sitemapEntries)) {
-    throw new Error("Invalid sitemapObj: expected an array of sitemap entries.");
-  }
+  const sitemapEntries = Array.isArray(sitemapObj) ? sitemapObj
+    : (Array.isArray(sitemapObj?.entries) ? sitemapObj.entries : sitemapObj);
+  if (!Array.isArray(sitemapEntries)) throw new Error("Invalid sitemapObj");
 
   const allowedActions = new Set();
   const conditionRulesByAction = new Map();
@@ -544,28 +410,16 @@ function computeTargetRequests(policyObj, sitemapObj, rulesMap = {}, selectedSlu
   for (const slug of selectedSlugs) {
     const rawRule = rulesMap[slug];
     if (!isStatefulRule(rawRule)) continue;
-
     const actions = Array.isArray(rawRule.action) ? rawRule.action : (rawRule.action ? [rawRule.action] : []);
     const count = getStatefulCount(rawRule, paramValues[slug]?.STATEFUL_TIMES);
-    stateful_policies[slug] = {
-      slug,
-      initial: count,
-      remaining: count,
-      actions,
-      exhausted: count <= 0,
-    };
-    for (const action of actions) {
-      if (typeof action === "string" && action) {
-        statefulRulesByAction.set(action, slug);
-      }
-    }
+    stateful_policies[slug] = { slug, initial: count, remaining: count, actions, exhausted: count <= 0 };
+    for (const a of actions) { if (typeof a === "string" && a) statefulRulesByAction.set(a, slug); }
   }
 
   for (const rule of rules) {
     if (!rule || typeof rule !== "object") continue;
     const effect = String(rule.effect || "").toLowerCase();
     const actions = Array.isArray(rule.action) ? rule.action : (rule.action ? [rule.action] : []);
-
     if (effect === "allow") {
       for (const a of actions) if (typeof a === "string" && a) allowedActions.add(a);
     } else if (effect === "condition") {
@@ -573,33 +427,23 @@ function computeTargetRequests(policyObj, sitemapObj, rulesMap = {}, selectedSlu
     }
   }
 
-  const target_requests = [];
-  const condition_requests = [];
-  const stateful_requests = [];
+  const target_requests = [], condition_requests = [], stateful_requests = [];
 
   for (const entry of sitemapEntries) {
     if (!entry || typeof entry !== "object") continue;
-
     const method = String(entry.method || "").toUpperCase();
     const urlTemplate = entry.url;
     const body = entry.body || {};
     const semanticAction = entry.semantic_action;
-
     if (!method || !urlTemplate) continue;
 
     if (typeof semanticAction === "string" && allowedActions.has(semanticAction)) {
       const statefulSlug = statefulRulesByAction.get(semanticAction);
       if (statefulSlug) {
-        const target = {
-          url: urlTemplate,
-          method,
-          action: semanticAction,
-          rule_slug: statefulSlug,
-          decision: "stateful_allow",
-        };
-        if (entry.resource_type) target.resource_type = entry.resource_type;
-        if (body && typeof body === "object" && Object.keys(body).length > 0) target.body = body;
-        stateful_requests.push(target);
+        const t = { url: urlTemplate, method, action: semanticAction, rule_slug: statefulSlug, decision: "stateful_allow" };
+        if (entry.resource_type) t.resource_type = entry.resource_type;
+        if (body && Object.keys(body).length > 0) t.body = body;
+        stateful_requests.push(t);
       }
       continue;
     }
@@ -609,94 +453,164 @@ function computeTargetRequests(policyObj, sitemapObj, rulesMap = {}, selectedSlu
       const cond = rule.condition;
       if (!cond || typeof cond.name !== "string" || !cond.name ||
           !Array.isArray(cond.args) || typeof cond.parameters !== "object" || cond.parameters === null) {
-        console.warn("[edit] Condition rule has invalid condition for action:", semanticAction, rule);
+        console.warn("[edit] Invalid condition for action:", semanticAction);
         continue;
       }
       condition_requests.push({
-        url: urlTemplate,
-        method,
-        action: semanticAction,
-        condition: rule.condition, // { name, args, parameters: { max_amount: 1 } }
+        url: urlTemplate, method, action: semanticAction, condition: rule.condition,
         rule_slug: statefulRulesByAction.get(semanticAction) || null,
       });
       continue;
     }
 
-    // Default: deny
-    const target = { url: urlTemplate, method, decision: "deny" };
-    if (body && typeof body === "object" && Object.keys(body).length > 0) target.body = body;
-    target_requests.push(target);
+    const t = { url: urlTemplate, method, decision: "deny" };
+    if (body && Object.keys(body).length > 0) t.body = body;
+    target_requests.push(t);
   }
 
   return { target_requests, condition_requests, stateful_requests, stateful_policies };
 }
 
-/**
- * Show an error or info message in #status.
- */
+// ── Status helper ─────────────────────────────────────────────────────────────
+
 function setStatus(html, { error = false } = {}) {
   const status = qs("#status");
   status.innerHTML = html;
   status.classList.toggle("error", error);
 }
 
+// ── Navigation helpers ────────────────────────────────────────────────────────
+
+function navigateToNext(domains, domainIndex) {
+  const next = domains[domainIndex + 1];
+  window.location.href =
+    `edit.html?domain=${encodeURIComponent(next)}` +
+    `&domains=${encodeURIComponent(domains.join(","))}` +
+    `&domainIndex=${domainIndex + 1}`;
+}
+
+async function enterAgentMode() {
+  await storageSet({ __cellmate_mode__: "agent" });
+  window.location.href = "agentMode.html";
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────────
+
 (async function main() {
-  const backBtn = document.getElementById("back-btn");
-  const submitBtn = document.getElementById("submit-btn");
-
   const params = new URLSearchParams(location.search);
-  const forcedDomain = params.get("domain");
+  const domain = params.get("domain");
+  const domains = params.get("domains")
+    ? params.get("domains").split(",").filter(Boolean)
+    : (domain ? [domain] : []);
+  const domainIndex = parseInt(params.get("domainIndex") || "0", 10);
+  const isLastDomain = domainIndex >= domains.length - 1;
+  const totalDomains = domains.length;
 
-  backBtn.addEventListener("click", () => window.close());
+  // ── Back button ──
+  document.getElementById("back-btn").addEventListener("click", () => {
+    if (domainIndex > 0) {
+      const prev = domains[domainIndex - 1];
+      window.location.href =
+        `edit.html?domain=${encodeURIComponent(prev)}` +
+        `&domains=${encodeURIComponent(domains.join(","))}` +
+        `&domainIndex=${domainIndex - 1}`;
+    } else {
+      window.location.href = "taskInput.html";
+    }
+  });
 
-  // Pick domain: URL param > current tab
-  const domain = forcedDomain || await getCurrentDomain();
+  // ── Stage indicator ──
+  if (totalDomains > 0) {
+    const bar = document.getElementById("stage-bar");
+    const stepNum = domainIndex + 2; // step 1 is task input
+    const totalSteps = totalDomains + 1;
+    bar.innerHTML =
+      `<strong>Step ${stepNum} of ${totalSteps}</strong> — ` +
+      `Configuring policy for <strong>${domain}</strong>`;
+    bar.style.display = "block";
+  }
 
-  // Load any existing entry for this domain
-  const stored = await new Promise((res, rej) =>
-    chrome.storage.local.get(domain, r => chrome.runtime.lastError ? rej(chrome.runtime.lastError) : res(r)));
+  // ── Action button setup ──
+  const actionBtn = document.getElementById("action-btn");
+  if (isLastDomain) {
+    actionBtn.textContent = "Enter Agent Mode";
+    actionBtn.classList.remove("btn-primary");
+    actionBtn.classList.add("btn-green");
+  } else {
+    actionBtn.textContent = `Submit & Next: ${domains[domainIndex + 1]} →`;
+  }
+
+  // ── Attempt to load domain resources ──
+  let resources = null;
+  try {
+    resources = await loadDomainResources(domain);
+  } catch {
+    // No resources for this domain — show warning card
+    const card = document.getElementById("no-resource-card");
+    const msg  = document.getElementById("no-resource-msg");
+    card.style.display = "block";
+    msg.textContent =
+      `No policy resources are available for "${domain}". ` +
+      `All requests to this domain will be allowed without restriction. ` +
+      (isLastDomain
+        ? `Click "Enter Agent Mode" to continue.`
+        : `Click "Continue" to proceed to the next domain.`);
+
+    actionBtn.textContent = isLastDomain ? "Enter Agent Mode" : "Continue →";
+    if (isLastDomain) {
+      actionBtn.classList.remove("btn-primary");
+      actionBtn.classList.add("btn-green");
+    }
+    actionBtn.disabled = false;
+
+    setStatus("");
+    qs("#rules").innerHTML = "";
+
+    actionBtn.addEventListener("click", async () => {
+      // No policy to save — just advance
+      if (isLastDomain) {
+        await enterAgentMode();
+      } else {
+        navigateToNext(domains, domainIndex);
+      }
+    });
+    return;
+  }
+
+  // ── Normal flow: resources found ──
+  const { template, rulesMap, sitemap } = resources;
+
+  const stored = await storageGet(domain);
   const existingEntry = stored[domain] || null;
   const existingPolicy = existingEntry?.policy || null;
   const storedSlugs = existingEntry?.selected_rule_slugs || [];
 
-  // Attempt to load resources for the (possibly forced) domain
-  let resources;
-  try {
-    resources = await loadDomainResources(domain);
-  } catch (e) {
-    setStatus(`Policy setup is unavailable for <b>${domain}</b> as resources for this domain are not found.`);
-    submitBtn.disabled = true;
-    return;
-  }
-
-  const { template, rulesMap, sitemap } = resources;
-
-  // If we're updating, preselect based on current policy; otherwise empty selection
   const preselected = inferSelectedSlugs(existingPolicy, rulesMap, storedSlugs);
+
+  const stepLabel = totalDomains > 1
+    ? `Step ${domainIndex + 2} of ${totalDomains + 1} — ` : "";
   if (existingPolicy) {
-    setStatus(`Updating policy for <b>${domain}</b>. Toggle on desired policies below and press Submit.`);
+    setStatus(`${stepLabel}Updating policy for <b>${domain}</b>. Toggle policies below.`);
   } else {
-    setStatus(`Please select policies for <b>${domain}</b>.`);
+    setStatus(`${stepLabel}Select policies for <b>${domain}</b>.`);
   }
 
-  // Restore stored parameter values for condition rules (if editing an existing policy)
   const storedParamValues = {
     ...extractStoredParamValues(existingPolicy, rulesMap),
     ...extractStoredStatefulValues(existingEntry),
   };
 
-  // Initial render (plain list)
   renderRulesList(domain, rulesMap, preselected, storedParamValues);
 
-  // Submit button logic
-  submitBtn.addEventListener("click", async () => {
+  // ── Action button handler ──
+  actionBtn.addEventListener("click", async () => {
     const argumentErrors = getRequiredArgumentErrors();
     if (argumentErrors.length > 0) {
       setStatus("Please fill in the required arguments for selected policies.", { error: true });
       return;
     }
 
-    submitBtn.disabled = true; // gray out to prevent double-submit
+    actionBtn.disabled = true;
 
     try {
       const selected = getSelectedSlugs();
@@ -717,12 +631,15 @@ function setStatus(html, { error = false } = {}) {
 
       await storageSet({ [domain]: payload });
 
-      setStatus(`Policy for <b>${domain}</b> successfully updated.`);
-      updateSubmitState();
+      if (isLastDomain) {
+        await enterAgentMode();
+      } else {
+        navigateToNext(domains, domainIndex);
+      }
     } catch (err) {
       console.error(err);
-      setStatus(`Failed to update policy: ${String(err.message || err)}`, { error: true });
-      updateSubmitState(); // re-enable to allow retry if the form is valid
+      setStatus(`Failed to save policy: ${String(err.message || err)}`, { error: true });
+      actionBtn.disabled = false;
     }
   });
 })();

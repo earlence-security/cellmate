@@ -32,6 +32,60 @@ function isFromExtension(details) {
   );
 }
 
+// ====== MODE & PROXY =========================================================
+
+let currentMode = "user";
+let nativePort = null;
+let allowedDomains = []; // set from __cellmate_allowed_domains__ on mode change / load
+
+function launchProxy() {
+  if (nativePort) {
+    console.log("[bg] Relaunching proxy — disconnecting existing connection");
+    try { nativePort.disconnect(); } catch {}
+    nativePort = null;
+  }
+  try {
+    nativePort = chrome.runtime.connectNative("com.cellmate.cdp_proxy");
+    console.log("[bg] Native proxy connected");
+  } catch (err) {
+    console.warn("[bg] Failed to connect to native proxy:", err);
+    return;
+  }
+  nativePort.onDisconnect.addListener(() => {
+    console.warn("[bg] Native proxy disconnected:", chrome.runtime.lastError?.message);
+    nativePort = null;
+  });
+  chrome.storage.local.get(["__cellmate_proxy_port__", "__cellmate_mode__"], (stored) => {
+    const port = stored.__cellmate_proxy_port__ || 9223;
+    const mode = stored.__cellmate_mode__ || "user";
+    try {
+      nativePort?.postMessage({ type: "init", port, mode });
+      console.log(`[bg] Sent init to proxy — port: ${port}, mode: ${mode}`);
+    } catch (err) {
+      console.warn("[bg] Failed to send init to proxy:", err);
+    }
+  });
+}
+
+chrome.runtime.onStartup.addListener(() => {
+  console.log("[bg] Browser startup — resetting mode to user");
+  allowedDomains = [];
+  chrome.storage.local.set({ __cellmate_mode__: "user" });
+  chrome.browserAction.setPopup({ popup: "taskInput.html" });
+  launchProxy();
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.get("__cellmate_proxy_port__", (stored) => {
+    if (!stored.__cellmate_proxy_port__) {
+      chrome.storage.local.set({ __cellmate_proxy_port__: 9223 });
+      console.log("[bg] Extension installed — default proxy port set to 9223");
+    } else {
+      console.log("[bg] Extension updated — proxy port already configured:", stored.__cellmate_proxy_port__);
+    }
+  });
+});
+
 // ====== TARGET STORE =========================================================
 //
 // targetsByDomain holds static targets (deny / allow_public), condition-based
@@ -268,7 +322,17 @@ function loadAllFromStorage() {
 
     const loads = [];
     for (const [key, value] of Object.entries(all || {})) {
-      if (!value) continue;
+      if (key.startsWith("__cellmate_")) {
+        if (key === "__cellmate_mode__") {
+          currentMode = value || "user";
+          console.log("[bg] Restored mode from storage:", currentMode);
+        } else if (key === "__cellmate_allowed_domains__") {
+          allowedDomains = Array.isArray(value) ? value : [];
+          console.log("[bg] Restored allowed domains:", allowedDomains);
+        }
+        continue;
+      }
+      if (!value || typeof value !== "object") continue;
       loads.push(
         setDomainTargets(key, value.target_requests || [], value.condition_requests || [], value.sitemap || [], value.stateful_requests || [], value.stateful_policies || {})
           .catch((err) => console.error("[bg] function preload failed:", key, err))
@@ -278,6 +342,7 @@ function loadAllFromStorage() {
     Promise.all(loads).then(() => {
       startDomMonitoring(self.snapshots);
       console.log("[bg] loaded policies for", Object.keys(targetsByDomain).length, "domain(s)");
+      launchProxy();
     });
   });
 }
@@ -286,11 +351,39 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
 
   for (const [k, delta] of Object.entries(changes)) {
+    if (k === "__cellmate_proxy_port__") continue;
+
+    if (k === "__cellmate_allowed_domains__") {
+      allowedDomains = Array.isArray(delta.newValue) ? delta.newValue : [];
+      console.log("[bg] Allowed domains updated:", allowedDomains);
+      continue;
+    }
+
+    if (k === "__cellmate_mode__") {
+      const prevMode = currentMode;
+      currentMode = delta.newValue || "user";
+      const popup = currentMode === "agent" ? "agentMode.html" : "taskInput.html";
+      chrome.browserAction.setPopup({ popup });
+      console.log(`[bg] Mode change: ${prevMode} → ${currentMode} | popup → ${popup}`);
+      if (nativePort) {
+        try {
+          nativePort.postMessage({ type: "mode", mode: currentMode });
+          console.log("[bg] Proxy notified of mode change:", currentMode);
+        } catch (err) {
+          console.warn("[bg] Failed to notify proxy of mode change:", err);
+        }
+      } else {
+        console.warn("[bg] Mode changed but proxy is not connected");
+      }
+      continue;
+    }
+
     const val = delta.newValue;
-    if (val === undefined) {
+    if (val === undefined || val === null) {
       removeDomainTargets(k);
       continue;
     }
+    if (typeof val !== "object") continue;
     setDomainTargets(k, val.target_requests || [], val.condition_requests || [], val.sitemap || [], val.stateful_requests || [], val.stateful_policies || {})
       .catch((err) => console.error("[bg] function preload failed:", k, err));
   }
@@ -394,9 +487,28 @@ const pendingActionsByRequestId = new Map();
 chrome.webRequest.onBeforeRequest.addListener(
   function onBeforeRequest(details) {
     if (isFromExtension(details)) return {};
+    if (currentMode !== "agent") return {};
+
+    // Only enforce policy on web requests — never block extension-internal or chrome:// URLs.
+    if (!details.url.startsWith("http://") && !details.url.startsWith("https://")) return {};
 
     const destHostname = hostnameOf(details.url);
     const method = details.method;
+
+    // Deny requests to domains not in the extracted allowed list.
+    if (allowedDomains.length > 0) {
+      const matchesAllowed = allowedDomains.some(d => domainMatches(d, destHostname));
+      if (!matchesAllowed) {
+        console.log("[bg] DENY (not in allowed domains):", details.method, details.url);
+        // For main-frame navigations redirect to a friendly blocked page so the tab
+        // is never left in Chrome's ERR_BLOCKED_BY_CLIENT error state (which causes
+        // a crash on refresh after mode change).
+        if (details.type === "main_frame") {
+          return { redirectUrl: chrome.runtime.getURL("blocked.html") + `?url=${encodeURIComponent(details.url)}` };
+        }
+        return { cancel: true };
+      }
+    }
     const bodyObj = parseRequestBody(details);
 
     const result = findTargetForRequest(destHostname, method, details.url, bodyObj, details.type);
