@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Cellmate</title>
+  <link rel="stylesheet" href="popup.css">
+  <style>
+    body {
+      margin: 0;
+      background: #f6f7fb;
+      color: #111827;
+      width: 380px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    header {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 12px; border-bottom: 1px solid #e5e7eb; background: #fff;
+    }
+    header h1 { font-size: 14px; margin: 0; }
+
+    main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+    /* Cards */
+    .card {
+      background: #fff; border: 1px solid #e1e7ef; border-radius: 10px;
+      padding: 12px 14px; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+    }
+    .card-title {
+      font-size: 12px; font-weight: 600; color: #6b7280;
+      text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px;
+    }
+
+    /* API key section */
+    #key-saved-row {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    #key-saved-label { font-size: 13px; color: #374151; }
+    #change-key-btn {
+      background: transparent; border: none; font-size: 12px; color: #2563eb;
+      cursor: pointer; padding: 2px 4px; border-radius: 4px;
+    }
+    #change-key-btn:hover { background: #eff6ff; }
+    .key-input-row { display: flex; gap: 6px; margin-top: 6px; }
+    .key-input-row input {
+      flex: 1; height: 30px; padding: 0 8px; border: 1px solid #cbd5e1;
+      border-radius: 6px; font-size: 13px; font-family: inherit;
+    }
+    .key-input-row input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.14); }
+    #key-status { font-size: 12px; margin-top: 4px; min-height: 16px; }
+    #key-status.ok  { color: #16a34a; }
+    #key-status.err { color: #b91c1c; }
+
+    /* Task area */
+    .hint {
+      font-size: 12px; color: #6b7280; line-height: 1.5; margin-bottom: 8px;
+    }
+    #task-input {
+      width: 100%; box-sizing: border-box; min-height: 90px;
+      padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px;
+      font: 13px/1.5 inherit; resize: vertical; background: #fff; color: #111827;
+    }
+    #task-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.14); }
+
+    /* Buttons */
+    .btn {
+      height: 34px; padding: 0 14px; border: none; border-radius: 8px;
+      font: 600 13px/1 inherit; cursor: pointer; transition: background .15s;
+    }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover:not([disabled]) { background: #1d4ed8; }
+    .btn-primary[disabled] { opacity: .5; cursor: not-allowed; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-green:hover:not([disabled]) { background: #15803d; }
+    .btn-green[disabled] { opacity: .5; cursor: not-allowed; }
+    .btn-ghost {
+      background: transparent; color: #374151; border: 1px solid #d1d5db;
+    }
+    .btn-ghost:hover { background: #f3f4f6; }
+
+    #extract-btn { width: 100%; margin-top: 8px; }
+
+    /* Status / error */
+    #extract-status {
+      font-size: 12px; min-height: 16px; line-height: 1.4;
+    }
+    #extract-status.err { color: #b91c1c; }
+    #extract-status.info { color: #6b7280; }
+
+    /* Results */
+    #results-section { display: none; }
+    #results-section .card-title { margin-bottom: 6px; }
+    .domain-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .domain-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 10px; border-radius: 9999px; font-size: 12px; font-weight: 500;
+      background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe;
+    }
+
+    #proceed-btn { width: 100%; }
+
+    #no-domains-msg {
+      display: none; font-size: 13px; color: #b91c1c; line-height: 1.5;
+      background: #fef2f2; border: 1px solid #fecaca;
+      border-radius: 8px; padding: 8px 10px;
+    }
+  </style>
+  <script type="module" src="taskInput.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Cellmate</h1>
+  </header>
+  <main>
+
+    <!-- API Key card -->
+    <div class="card" id="key-card">
+      <div class="card-title">Anthropic API Key</div>
+      <div id="key-saved-row" style="display:none">
+        <span id="key-saved-label">Key saved ✓</span>
+        <button id="change-key-btn">Change key</button>
+      </div>
+      <div id="key-input-section">
+        <div class="key-input-row">
+          <input type="password" id="key-input" placeholder="sk-ant-…" autocomplete="off" />
+          <button id="save-key-btn" class="btn btn-primary">Save</button>
+        </div>
+        <div id="key-status"></div>
+      </div>
+    </div>
+
+    <!-- Task input card -->
+    <div class="card">
+      <div class="card-title">Your Task</div>
+      <div class="hint">
+        Describe what the agent should do. <strong>Explicitly name every website
+        the task needs to visit</strong> (e.g. "on gitlab.com, create an issue…")
+        so that domain extraction works correctly.
+      </div>
+      <textarea id="task-input" placeholder="e.g. On gitlab.com, create a new deploy token and comment on the first open issue."></textarea>
+      <button id="extract-btn" class="btn btn-primary">Extract Domains</button>
+      <div id="extract-status" class="info"></div>
+    </div>
+
+    <!-- Results card (shown after extraction) -->
+    <div class="card" id="results-section">
+      <div class="card-title">Extracted Domains</div>
+      <div id="domain-chips" class="domain-chips"></div>
+      <div id="no-domains-msg">
+        No domains could be extracted from your task. Please rephrase and
+        explicitly name every website the task needs to visit, then click
+        <strong>Extract Domains</strong> again.
+      </div>
+      <button id="proceed-btn" class="btn btn-green" disabled>
+        Proceed to Policy Selection →
+      </button>
+    </div>
+
+  </main>
+</body>
+</html>
