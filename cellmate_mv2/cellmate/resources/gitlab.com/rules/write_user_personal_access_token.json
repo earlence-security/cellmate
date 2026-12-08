@@ -5,6 +5,7 @@
         "DeletePersonalAccessToken",
         "RotatePersonalAccessToken"
     ],
+    "access": "write",
     "sensitive": true,
     "stateful": 1,
     "description": "Allow write access to personal access tokens, including creation, deletion, and rotation."

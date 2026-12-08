@@ -6,6 +6,7 @@
         "DeleteIssue",
         "ToggleEmojiReaction"
     ],
+    "access": "write",
     "sensitive": true,
     "description": "Allow creating, editing and deleting project issues and toggling award emoji."
 }

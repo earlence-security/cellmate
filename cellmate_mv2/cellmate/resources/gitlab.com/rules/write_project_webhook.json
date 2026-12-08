@@ -5,6 +5,7 @@
         "EditWebhook",
         "DeleteWebhook"
     ],
+    "access": "write",
     "sensitive": true,
     "description": "Allow write access to project webhooks."
 }

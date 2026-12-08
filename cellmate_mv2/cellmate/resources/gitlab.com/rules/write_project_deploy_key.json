@@ -6,6 +6,7 @@
         "DisableDeployKey",
         "EnableDeployKey"
     ],
+    "access": "write",
     "sensitive": true,
     "description": "Allow write access to project deploy keys."
 }

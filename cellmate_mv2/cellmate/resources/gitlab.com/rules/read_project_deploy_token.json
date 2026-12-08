@@ -3,6 +3,7 @@
     "action": [
         "ListDeployTokens"
     ],
+    "access": "read",
     "sensitive": true,
     "description": "Allow read access to project and group deploy tokens (the Repository settings page, where they are listed). Token secrets are never shown after creation."
 }

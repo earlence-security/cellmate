@@ -66,6 +66,12 @@
       box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.16);
     }
     .rule-name { min-width: 0; font-size: 13px; line-height: 1.55; color: #172033; }
+    .rule-title { font-weight: 600; overflow-wrap: anywhere; margin-bottom: 2px; }
+    .rule-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px;
+                  font-size: 11px; font-weight: 500; line-height: 18px; vertical-align: 1px; }
+    .rule-badge-read { background: #dbeafe; color: #1e40af; }
+    .rule-badge-write { background: #fef3c7; color: #92400e; }
+    .rule-badge-sensitive { background: #fee2e2; color: #991b1b; }
 
     /* iOS-style toggle */
     .toggle { position: relative; width: 44px; height: 24px; flex: none; margin-top: 1px; }
@@ -128,14 +134,17 @@
 
     footer {
       padding: 12px; border-top: 1px solid #e5e7eb; background: #fff;
-      display: flex; justify-content: flex-end;
+      display: flex; justify-content: flex-end; gap: 8px;
     }
+    .presets { display: flex; gap: 8px; margin-right: auto; }
     .btn {
       border: none; border-radius: 8px; padding: 8px 14px;
       font-size: 13px; font-weight: 600; cursor: pointer;
     }
     .btn-primary { background: #2563eb; color: #fff; }
     .btn-primary:hover:not([disabled]) { background: #1d4ed8; }
+    .btn-secondary { background: #fff; color: #1f2937; border: 1px solid #d1d5db; }
+    .btn-secondary:hover:not([disabled]) { background: #f3f4f6; }
     .btn-green { background: #16a34a; color: #fff; }
     .btn-green:hover:not([disabled]) { background: #15803d; }
     .btn[disabled] { opacity: .6; cursor: not-allowed; }
@@ -162,6 +171,13 @@
     <div id="rules"></div>
   </main>
   <footer>
+    <!-- Presets: each selects exactly its policies; shown once rules are listed -->
+    <div class="presets">
+      <button id="defaults-btn" class="btn btn-secondary" hidden
+              title="Select the policies not marked sensitive, and clear the rest">Select defaults</button>
+      <button id="reads-btn" class="btn btn-secondary" hidden
+              title="Select every read policy, sensitive ones included, and clear the write policies">Select all reads</button>
+    </div>
     <!-- Single dynamic button: label and colour set by edit.js -->
     <button id="action-btn" class="btn btn-primary" disabled></button>
   </footer>

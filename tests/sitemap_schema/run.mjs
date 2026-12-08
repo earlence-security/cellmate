@@ -525,6 +525,14 @@ describe("normal site traffic", () => {
     assert.equal(rule.send("POST", `${GL}/smcheck/behavior/-/settings/repository/deploy_token/create`, { form: {} }), "allow_public");
   });
 
+  test("every gitlab rule is marked access read or write, matching its name", () => {
+    for (const file of readJson("resources/gitlab.com/rules/index.json")) {
+      const rule = readJson(`resources/gitlab.com/rules/${file}`);
+      assert.ok(["read", "write"].includes(rule.access), file);
+      assert.equal(rule.access === "read", file.startsWith("read_"), file);
+    }
+  });
+
   test("profile preferences keep cookies with read_user / write_user", async () => {
     const none = await gitlab([]), rw = await gitlab(["read_user", "write_user"]);
     assert.equal(none.send("GET", `${GL}/-/profile/preferences`, { type: "main_frame" }), "allow_public");

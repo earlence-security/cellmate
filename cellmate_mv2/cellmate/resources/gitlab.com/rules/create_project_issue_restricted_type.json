@@ -3,6 +3,7 @@
     "action": [
         "CreateIssue"
     ],
+    "access": "write",
     "sensitive": true,
     "stateful": false,
     "condition": {

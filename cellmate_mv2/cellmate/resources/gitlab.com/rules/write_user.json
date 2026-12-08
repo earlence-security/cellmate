@@ -4,5 +4,7 @@
         "EditProfile",
         "EditPreferences"
     ],
+    "access": "write",
+    "sensitive": true,
     "description": "Allow write access to your user profile and preferences under user settings."
 }

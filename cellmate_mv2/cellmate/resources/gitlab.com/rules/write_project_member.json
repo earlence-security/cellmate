@@ -5,6 +5,7 @@
         "EditMember",
         "RemoveMember"
     ],
+    "access": "write",
     "sensitive": true,
     "description": "Allow write access to project and group members."
 }

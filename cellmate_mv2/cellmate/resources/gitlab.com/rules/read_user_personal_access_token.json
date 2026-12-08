@@ -5,6 +5,7 @@
         "ListProjectAccessTokens",
         "ListGroupAccessTokens"
     ],
+    "access": "read",
     "sensitive": true,
     "description": "Allow read access to access tokens: your personal access tokens and project and group access tokens."
 }

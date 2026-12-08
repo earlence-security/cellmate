@@ -9,5 +9,6 @@
         "QueryOrganization",
         "QueryCurrentUser"
     ],
+    "access": "read",
     "description": "Allow read access to projects."
 }

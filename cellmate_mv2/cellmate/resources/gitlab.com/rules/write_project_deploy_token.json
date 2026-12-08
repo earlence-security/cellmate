@@ -4,6 +4,7 @@
         "CreateDeployToken",
         "RevokeDeployToken"
     ],
+    "access": "write",
     "sensitive": true,
     "stateful": true,
     "description": "Grants write access to project deploy tokens."

@@ -5,6 +5,7 @@
         "UpdateFile",
         "DeleteFile"
     ],
+    "access": "write",
     "sensitive": true,
     "description": "Allow write access to repository content."
 }

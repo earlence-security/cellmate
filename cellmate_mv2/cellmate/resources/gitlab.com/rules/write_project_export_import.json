@@ -4,6 +4,7 @@
         "ScheduleExport",
         "ImportProject"
     ],
+    "access": "write",
     "sensitive": true,
     "description": "Allow export and import of projects."
 }

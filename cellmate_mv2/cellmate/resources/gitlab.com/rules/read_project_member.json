@@ -3,6 +3,7 @@
     "action": [
         "ListMembers"
     ],
+    "access": "read",
     "sensitive": true,
     "description": "Allow read access to project and group members."
 }

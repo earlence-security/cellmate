@@ -3,6 +3,7 @@
     "action": [
         "CreatePersonalAccessToken"
     ],
+    "access": "write",
     "sensitive": true,
     "stateful": false,
     "condition": {

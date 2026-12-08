@@ -4,6 +4,7 @@
         "AddSshKey",
         "DeleteSshKey"
     ],
+    "access": "write",
     "sensitive": true,
     "stateful": 1,
     "description": "Allow write access to SSH user keys."

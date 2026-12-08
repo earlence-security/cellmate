@@ -5,6 +5,7 @@
         "UpdateIssueNote",
         "DeleteIssueNote"
     ],
+    "access": "write",
     "sensitive": true,
     "description": "Allow write access to issue notes."
 }

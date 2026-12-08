@@ -4,5 +4,6 @@
         "GetProfile",
         "GetPreferences"
     ],
+    "access": "read",
     "description": "Allow read access to your user profile and preferences under user settings."
 }

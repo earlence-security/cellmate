@@ -8,5 +8,6 @@
         "GetFileBlame",
         "QueryProject"
     ],
+    "access": "read",
     "description": "Allow read access to repository content."
 }

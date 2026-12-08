@@ -91,6 +91,17 @@ function normalizeListDefault(value, multi) {
   return multi ? [String(value)] : [String(value)];
 }
 
+// The default selection: every rule not marked "sensitive" (e.g. reading
+// projects, issues and the repository).
+function defaultSlugs(rulesMap) {
+  return Object.keys(rulesMap).filter((slug) => rulesMap[slug]?.sensitive !== true);
+}
+
+// Every rule marked "access": "read".
+function readSlugs(rulesMap) {
+  return Object.keys(rulesMap).filter((slug) => rulesMap[slug]?.access === "read");
+}
+
 function inferSelectedSlugs(currentPolicy, rulesMap, fallbackSlugs = []) {
   if (!currentPolicy || !Array.isArray(currentPolicy.rules)) return fallbackSlugs;
   const byString = new Map(
@@ -288,6 +299,22 @@ function renderRulesList(domain, rulesMap, preselectedSlugs = [], storedParams =
     row.className = "rule-row";
     const description = document.createElement("div");
     description.className = "rule-name";
+    const title = document.createElement("div");
+    title.className = "rule-title";
+    title.textContent = typeof rule.name === "string" && rule.name ? rule.name : slug;
+    if (rule.access === "read" || rule.access === "write") {
+      const badge = document.createElement("span");
+      badge.className = `rule-badge rule-badge-${rule.access}`;
+      badge.textContent = rule.access === "read" ? "Read" : "Write";
+      title.appendChild(badge);
+    }
+    if (rule.sensitive === true) {
+      const badge = document.createElement("span");
+      badge.className = "rule-badge rule-badge-sensitive";
+      badge.textContent = "Sensitive";
+      title.appendChild(badge);
+    }
+    description.appendChild(title);
     appendDescriptionWithControls(description, slug, rule, storedParams[slug] || {});
     const toggle = document.createElement("label");
     toggle.className = "toggle";
@@ -525,14 +552,18 @@ async function enterAgentMode() {
   const existingPolicy = existingEntry?.policy || null;
   const storedSlugs = existingEntry?.selected_rule_slugs || [];
 
-  const preselected = inferSelectedSlugs(existingPolicy, rulesMap, storedSlugs);
+  // A domain configured before keeps its saved selection; a new one starts
+  // with the defaults.
+  const preselected = existingEntry
+    ? inferSelectedSlugs(existingPolicy, rulesMap, storedSlugs)
+    : defaultSlugs(rulesMap);
 
   const stepLabel = totalDomains > 1
     ? `Step ${domainIndex + 2} of ${totalDomains + 1} — ` : "";
   if (existingPolicy) {
     setStatus(`${stepLabel}Updating policy for <b>${domain}</b>. Toggle policies below.`);
   } else {
-    setStatus(`${stepLabel}Select policies for <b>${domain}</b>.`);
+    setStatus(`${stepLabel}Select policies for <b>${domain}</b>. Policies not marked sensitive are selected by default.`);
   }
 
   const storedParamValues = {
@@ -541,6 +572,23 @@ async function enterAgentMode() {
   };
 
   renderRulesList(domain, rulesMap, preselected, storedParamValues);
+
+  // Preset buttons: each checks exactly its set of rules and clears the rest.
+  const presets = [["#defaults-btn", defaultSlugs], ["#reads-btn", readSlugs]];
+  for (const [selector, pick] of presets) {
+    const btn = qs(selector);
+    const slugs = pick(rulesMap);
+    if (!btn || slugs.length === 0) continue;
+    btn.hidden = false;
+    btn.addEventListener("click", () => {
+      const chosen = new Set(slugs);
+      for (const slug of Object.keys(rulesMap)) {
+        const cb = document.getElementById(`rule_${slug}`);
+        if (cb) cb.checked = chosen.has(slug);
+      }
+      updateActionState();
+    });
+  }
 
   // ── Action button handler ──
   actionBtn.addEventListener("click", async () => {
