@@ -1,6 +1,10 @@
 {
     "effect": "allow",
-    "action": ["CreatePersonalAccessToken", "DeletePersonalAccessToken", "RotatePersonalAccessToken"],
+    "action": [
+        "CreatePersonalAccessToken",
+        "DeletePersonalAccessToken",
+        "RotatePersonalAccessToken"
+    ],
     "sensitive": true,
     "stateful": 1,
     "description": "Allow write access to personal access tokens, including creation, deletion, and rotation."

@@ -1,6 +1,10 @@
 {
     "effect": "allow",
-    "action": ["ListPersonalAccessTokens"],
+    "action": [
+        "ListPersonalAccessTokens",
+        "ListProjectAccessTokens",
+        "ListGroupAccessTokens"
+    ],
     "sensitive": true,
-    "description": "Allow read access to user personal access tokens."
+    "description": "Allow read access to access tokens: your personal access tokens and project and group access tokens."
 }

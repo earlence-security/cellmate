@@ -1,0 +1,25 @@
+{
+    "effect": "condition",
+    "action": [
+        "CreateIssue"
+    ],
+    "sensitive": true,
+    "stateful": false,
+    "condition": {
+        "name": "gitlab_restrict_work_item_type",
+        "parameters": {
+            "allowedTypes": {
+                "type": "List[Literal[\"Issue\", \"Incident\", \"Task\", \"Test Case\", \"Requirement\", \"Objective\", \"Key Result\", \"Epic\", \"Ticket\"]]",
+                "mult_select": true,
+                "description": "The work item types that may be created.",
+                "default": [
+                    "Issue"
+                ]
+            }
+        },
+        "args": [
+            "workItemTypeId"
+        ]
+    },
+    "description": "Allows creating work items (issues and the like) of the following types: {allowedTypes}."
+}

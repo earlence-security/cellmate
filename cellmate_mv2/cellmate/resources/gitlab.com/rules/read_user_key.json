@@ -1,6 +1,8 @@
 {
     "effect": "allow",
-    "action": ["ListSshKeys"],
+    "action": [
+        "ListSshKeys"
+    ],
     "sensitive": true,
     "description": "Allow read access to user SSH keys."
 }

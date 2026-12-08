@@ -1,6 +1,9 @@
 {
     "effect": "allow",
-    "action": ["ScheduleExport", "ImportFile"],
+    "action": [
+        "ScheduleExport",
+        "ImportProject"
+    ],
     "sensitive": true,
     "description": "Allow export and import of projects."
 }

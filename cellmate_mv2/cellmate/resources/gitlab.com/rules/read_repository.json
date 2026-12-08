@@ -1,5 +1,12 @@
 {
     "effect": "allow",
-    "action": ["ListRepositoryTree", "CompareBranches", "GetContributors", "GetFile", "GetFileBlame"],
+    "action": [
+        "ListRepositoryTree",
+        "CompareBranches",
+        "GetContributors",
+        "GetFile",
+        "GetFileBlame",
+        "QueryProject"
+    ],
     "description": "Allow read access to repository content."
 }

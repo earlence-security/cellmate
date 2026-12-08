@@ -1,0 +1,433 @@
+{
+    "ListDeployKeys": {
+        "description": "List a project's deploy keys",
+        "operations": [
+            "get_namespace_project_deploy_keys",
+            "get_namespace_project_deploy_keys_json",
+            "get_enabled_keys_namespace_project_deploy_keys",
+            "get_available_project_keys_namespace_project_deploy_keys",
+            "get_available_public_keys_namespace_project_deploy_keys"
+        ]
+    },
+    "AddDeployKey": {
+        "description": "Add a deploy key to a project",
+        "operations": [
+            "post__namespace_id_project_id_deploy_keys"
+        ]
+    },
+    "UpdateDeployKey": {
+        "description": "Update a project's deploy key",
+        "operations": [
+            "patch_namespace_project_deploy_key"
+        ]
+    },
+    "EnableDeployKey": {
+        "description": "Enable an existing deploy key for a project",
+        "operations": [
+            "put_enable_namespace_project_deploy_key"
+        ]
+    },
+    "DisableDeployKey": {
+        "description": "Disable (remove) a deploy key from a project",
+        "operations": [
+            "put_disable_namespace_project_deploy_key"
+        ]
+    },
+    "ListDeployTokens": {
+        "description": "View a project's or group's deploy tokens (listed on the Repository settings page; names, scopes and expiry, not the token secrets)",
+        "operations": [
+            "get_namespace_project_settings_repository",
+            "get_group_settings_repository"
+        ]
+    },
+    "CreateDeployToken": {
+        "description": "Create a deploy token for a project or group",
+        "operations": [
+            "post_create_deploy_token_namespace_project_settings_repository",
+            "post_create_deploy_token_namespace_project_settings_ci_cd",
+            "post_create_deploy_token_group_settings_repository",
+            "post_create_deploy_token_group_settings_ci_cd"
+        ]
+    },
+    "RevokeDeployToken": {
+        "description": "Revoke a project or group deploy token",
+        "operations": [
+            "put_revoke_namespace_project_deploy_token",
+            "put_revoke_group_deploy_token"
+        ]
+    },
+    "ListMembers": {
+        "description": "List a project's members",
+        "operations": [
+            "get_namespace_project_project_members"
+        ]
+    },
+    "AddMember": {
+        "description": "Invite a member to a project",
+        "operations": [
+            "post__api_v4_projects_id_invitations"
+        ]
+    },
+    "EditMember": {
+        "description": "Change a project member's role or expiry",
+        "operations": [
+            "patch_namespace_project_project_member"
+        ]
+    },
+    "RemoveMember": {
+        "description": "Remove a member from a project",
+        "operations": [
+            "delete__namespace_id_project_id_project_members_id"
+        ]
+    },
+    "ScheduleExport": {
+        "description": "Schedule a project export",
+        "operations": [
+            "post_export_namespace_project"
+        ]
+    },
+    "ImportProject": {
+        "description": "Import a project from a GitLab export file",
+        "operations": [
+            "post_import_gitlab_project"
+        ]
+    },
+    "ListWebhooks": {
+        "description": "List a project's webhooks",
+        "operations": [
+            "get_namespace_project_hooks"
+        ]
+    },
+    "AddWebhook": {
+        "description": "Add a webhook to a project",
+        "operations": [
+            "post__namespace_id_project_id_hooks"
+        ]
+    },
+    "EditWebhook": {
+        "description": "Edit a project's webhook",
+        "operations": [
+            "patch_namespace_project_hook"
+        ]
+    },
+    "DeleteWebhook": {
+        "description": "Delete a project's webhook",
+        "operations": [
+            "delete__namespace_id_project_id_hooks_id"
+        ]
+    },
+    "GetProject": {
+        "description": "Open a project's overview page",
+        "operations": [
+            "get_namespace_project"
+        ]
+    },
+    "ListProjects": {
+        "description": "List your projects and a user's projects",
+        "operations": [
+            "get_user_projects",
+            "get_user_projects_json",
+            "get_dashboard_projects"
+        ]
+    },
+    "QueryProject": {
+        "description": "GraphQL: read project data (used by most project pages)",
+        "operations": [
+            "graphql_query_project"
+        ]
+    },
+    "QueryNamespace": {
+        "description": "GraphQL: read namespace data",
+        "operations": [
+            "graphql_query_namespace"
+        ]
+    },
+    "QueryGroup": {
+        "description": "GraphQL: read group data",
+        "operations": [
+            "graphql_query_group"
+        ]
+    },
+    "QueryOrganization": {
+        "description": "GraphQL: read organization data",
+        "operations": [
+            "graphql_query_organization"
+        ]
+    },
+    "QueryCurrentUser": {
+        "description": "GraphQL: read the signed-in user",
+        "operations": [
+            "graphql_query_currentUser"
+        ]
+    },
+    "CreateProject": {
+        "description": "Create a project",
+        "operations": [
+            "post__projects"
+        ]
+    },
+    "EditProject": {
+        "description": "Edit a project's settings",
+        "operations": [
+            "patch__namespace_id_id"
+        ]
+    },
+    "ArchiveProject": {
+        "description": "Archive a project",
+        "operations": [
+            "post_archive_namespace_project"
+        ]
+    },
+    "UnarchiveProject": {
+        "description": "Unarchive a project",
+        "operations": [
+            "post_unarchive_namespace_project"
+        ]
+    },
+    "DeleteProject": {
+        "description": "Delete a project",
+        "operations": [
+            "delete__namespace_id_id"
+        ]
+    },
+    "RestoreProject": {
+        "description": "Restore a project scheduled for deletion",
+        "operations": [
+            "post_namespace_project_restore"
+        ]
+    },
+    "TransferProject": {
+        "description": "Transfer a project to another namespace",
+        "operations": [
+            "put_transfer_namespace_project"
+        ]
+    },
+    "GetProjectSettings": {
+        "description": "View a project's settings pages (general, repository, merge requests, CI/CD, integrations, monitor, packages, analytics, usage quotas)",
+        "operations": [
+            "get_edit_namespace_project",
+            "get_namespace_project_settings_repository",
+            "get_namespace_project_settings_repository_branch_rules",
+            "get_namespace_project_settings_merge_requests",
+            "get_namespace_project_settings_ci_cd",
+            "get_namespace_project_settings_integrations",
+            "get_edit_namespace_project_settings_integration",
+            "get_namespace_project_settings_operations",
+            "get_namespace_project_settings_packages_and_registries",
+            "get_namespace_project_settings_analytics",
+            "get_namespace_project_usage_quotas"
+        ]
+    },
+    "ListRepositoryTree": {
+        "description": "Browse a repository's files and their last commits",
+        "operations": [
+            "get_namespace_project_tree",
+            "get_namespace_project_tree_json",
+            "get_logs_tree_namespace_project_ref"
+        ]
+    },
+    "CompareBranches": {
+        "description": "Compare branches, tags or commits",
+        "operations": [
+            "post__namespace_id_project_id_compare",
+            "get_namespace_project_compare_index",
+            "get_namespace_project_compare"
+        ]
+    },
+    "GetContributors": {
+        "description": "View a repository's contributor graph",
+        "operations": [
+            "get_namespace_project_graph",
+            "get_namespace_project_graph_json"
+        ]
+    },
+    "GetFile": {
+        "description": "View a file in a repository, rendered or raw",
+        "operations": [
+            "get_namespace_project_blob",
+            "get_namespace_project_blob_json",
+            "get_namespace_project_raw"
+        ]
+    },
+    "GetFileBlame": {
+        "description": "View a file's blame",
+        "operations": [
+            "get_namespace_project_blame"
+        ]
+    },
+    "CreateFile": {
+        "description": "Create a file in a repository",
+        "operations": [
+            "post_namespace_project_create_blob"
+        ]
+    },
+    "UpdateFile": {
+        "description": "Edit a file in a repository",
+        "operations": [
+            "put_namespace_project_update_blob"
+        ]
+    },
+    "DeleteFile": {
+        "description": "Delete a file from a repository",
+        "operations": [
+            "delete__namespace_id_project_id_blob_id"
+        ]
+    },
+    "ListSshKeys": {
+        "description": "List your SSH keys",
+        "operations": [
+            "get_user_settings_ssh_keys",
+            "get_user_settings_ssh_key"
+        ]
+    },
+    "AddSshKey": {
+        "description": "Add an SSH key to your account",
+        "operations": [
+            "post__user_settings_ssh_keys"
+        ]
+    },
+    "DeleteSshKey": {
+        "description": "Delete one of your SSH keys",
+        "operations": [
+            "delete__user_settings_ssh_keys_id"
+        ]
+    },
+    "ListPersonalAccessTokens": {
+        "description": "List your personal access tokens",
+        "operations": [
+            "get_user_settings_personal_access_tokens",
+            "get__api_v4_personal_access_tokens",
+            "get__api_v4_personal_access_tokens_id"
+        ]
+    },
+    "ListProjectAccessTokens": {
+        "description": "List a project's access tokens",
+        "operations": [
+            "get_namespace_project_settings_access_tokens",
+            "get_namespace_project_settings_access_tokens_json",
+            "get_inactive_namespace_project_settings_access_tokens",
+            "get__api_v4_projects_id_access_tokens",
+            "get__api_v4_projects_id_access_tokens_token_id"
+        ]
+    },
+    "ListGroupAccessTokens": {
+        "description": "List a group's access tokens",
+        "operations": [
+            "get_group_settings_access_tokens",
+            "get_group_settings_access_tokens_json",
+            "get_inactive_group_settings_access_tokens",
+            "get__api_v4_groups_id_access_tokens",
+            "get__api_v4_groups_id_access_tokens_token_id"
+        ]
+    },
+    "CreatePersonalAccessToken": {
+        "description": "Create a personal access token",
+        "operations": [
+            "post__user_settings_personal_access_tokens"
+        ]
+    },
+    "DeletePersonalAccessToken": {
+        "description": "Revoke a personal access token",
+        "operations": [
+            "delete__api_v4_personal_access_tokens_id"
+        ]
+    },
+    "RotatePersonalAccessToken": {
+        "description": "Rotate a personal access token",
+        "operations": [
+            "post__api_v4_personal_access_tokens_id_rotate"
+        ]
+    },
+    "GetProfile": {
+        "description": "View your profile settings",
+        "operations": [
+            "get_user_settings_profile"
+        ]
+    },
+    "EditProfile": {
+        "description": "Edit your profile settings",
+        "operations": [
+            "patch__user_settings_profile"
+        ]
+    },
+    "GetPreferences": {
+        "description": "View your preferences",
+        "operations": [
+            "get_profile_preferences",
+            "get__api_v4_user_preferences"
+        ]
+    },
+    "EditPreferences": {
+        "description": "Edit your preferences",
+        "operations": [
+            "patch__profile_preferences",
+            "put__api_v4_user_preferences"
+        ]
+    },
+    "ListIssues": {
+        "description": "List issues, in a project or on your issues dashboard",
+        "operations": [
+            "get__namespace_id_project_id_issues",
+            "get__dashboard_issues",
+            "graphql_query_issues"
+        ]
+    },
+    "GetIssue": {
+        "description": "View an issue",
+        "operations": [
+            "get_namespace_project_issue",
+            "get_namespace_project_issue_json",
+            "graphql_query_issue",
+            "graphql_query_workItem"
+        ]
+    },
+    "CreateIssue": {
+        "description": "Create an issue (work item)",
+        "operations": [
+            "graphql_mutation_workItemCreate"
+        ]
+    },
+    "EditIssue": {
+        "description": "Edit an issue (work item)",
+        "operations": [
+            "graphql_mutation_workItemUpdate"
+        ]
+    },
+    "DeleteIssue": {
+        "description": "Delete an issue (work item)",
+        "operations": [
+            "graphql_mutation_workItemDelete"
+        ]
+    },
+    "ToggleEmojiReaction": {
+        "description": "Add or remove an emoji reaction",
+        "operations": [
+            "graphql_mutation_awardEmojiToggle"
+        ]
+    },
+    "CreateIssueNote": {
+        "description": "Comment on an issue",
+        "operations": [
+            "graphql_mutation_createNote"
+        ]
+    },
+    "UpdateIssueNote": {
+        "description": "Edit a comment",
+        "operations": [
+            "graphql_mutation_updateNote"
+        ]
+    },
+    "DeleteIssueNote": {
+        "description": "Delete a comment",
+        "operations": [
+            "graphql_mutation_destroyNote"
+        ]
+    },
+    "PreviewMarkdown": {
+        "description": "Render the preview of a markdown editor",
+        "operations": [
+            "post_namespace_project_preview_markdown",
+            "post_group_preview_markdown"
+        ]
+    }
+}

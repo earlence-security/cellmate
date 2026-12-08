@@ -1,6 +1,11 @@
 {
     "effect": "allow",
-    "action": ["CreateIssue", "EditIssue", "DeleteIssue", "AddIssueEmojiReaction"],
+    "action": [
+        "CreateIssue",
+        "EditIssue",
+        "DeleteIssue",
+        "ToggleEmojiReaction"
+    ],
     "sensitive": true,
-    "description": "Allow write access to project issues."
+    "description": "Allow creating, editing and deleting project issues and toggling award emoji."
 }

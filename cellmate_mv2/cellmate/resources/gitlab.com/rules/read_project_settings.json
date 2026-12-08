@@ -1,0 +1,9 @@
+{
+    "effect": "allow",
+    "action": [
+        "GetProjectSettings",
+        "QueryProject"
+    ],
+    "sensitive": true,
+    "description": "Allow read access to project settings pages. Does not include CI/CD variable values, runner registration, access tokens or webhook logs."
+}

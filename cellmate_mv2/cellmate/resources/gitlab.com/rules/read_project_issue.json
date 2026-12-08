@@ -1,5 +1,11 @@
 {
     "effect": "allow",
-    "action": ["ListIssues", "GetIssue"],
-    "description": "Allow read access to project issues."
+    "action": [
+        "ListIssues",
+        "GetIssue",
+        "QueryNamespace",
+        "QueryProject",
+        "QueryCurrentUser"
+    ],
+    "description": "Allow read access to project issues, including your issues dashboard."
 }

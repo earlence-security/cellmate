@@ -84,7 +84,9 @@ function renderDomainChips(domains) {
   for (const d of domains) {
     const chip = document.createElement("span");
     chip.className = "domain-chip";
-    chip.textContent = d;
+    // A mapped domain (e.g. gitlab.com) is tested on another origin: show it.
+    const origin = CellmateSitemap.DOMAIN_ORIGINS[d];
+    chip.textContent = origin ? `${d} → ${origin.replace(/^https?:\/\//, "")}` : d;
     domainChipsEl.appendChild(chip);
   }
 }
@@ -109,7 +111,11 @@ extractBtn.addEventListener("click", async () => {
   extractedDomains = [];
 
   try {
-    extractedDomains = await requestDomainSuggestions(apiKey, task);
+    // A task naming the local container ("localhost:8930") gets its policy
+    // domain ("gitlab.com"), whose policy and allowed origin cover it.
+    extractedDomains = [...new Set(
+      (await requestDomainSuggestions(apiKey, task)).map(CellmateSitemap.policyDomainFor)
+    )];
   } catch (err) {
     setExtractStatus(`Extraction failed: ${err.message}`, "err");
     extractBtn.disabled = false;

@@ -1,5 +1,13 @@
 {
     "effect": "allow",
-    "action": ["GetProject", "ListAllProjects", "ListProjects"],
+    "action": [
+        "GetProject",
+        "ListProjects",
+        "QueryProject",
+        "QueryNamespace",
+        "QueryGroup",
+        "QueryOrganization",
+        "QueryCurrentUser"
+    ],
     "description": "Allow read access to projects."
 }

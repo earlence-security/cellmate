@@ -1,5 +1,8 @@
 {
     "effect": "allow",
-    "action": ["ModifyUser"],
-    "description": "Allow write access to user profile under user settings."
+    "action": [
+        "EditProfile",
+        "EditPreferences"
+    ],
+    "description": "Allow write access to your user profile and preferences under user settings."
 }

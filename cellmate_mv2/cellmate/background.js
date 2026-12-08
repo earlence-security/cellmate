@@ -2,27 +2,10 @@
 
 const EXT_ORIGIN = `chrome-extension://${chrome.runtime.id}`;
 
-// Turn a template URL (supports {param} and *) into a RegExp
-//   - {param}  -> matches one path segment ([^/]+)
-//   - *        -> matches anything (.*)
-function compileTemplateToRegex(template) {
-  let pattern = template.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  pattern = pattern
-    .replace(/\\\{[a-zA-Z_][a-zA-Z0-9_]*\\\}/g, "([^/]+)")
-    .replace(/\\\*/g, ".*");
-  return new RegExp(`^${pattern}$`);
-}
-
-function hostnameOf(url) {
-  try { return new URL(url).hostname; } catch { return ""; }
-}
-
-// Policy domain match: exact or subdomain (foo.example.com matches example.com)
-function domainMatches(policyDomain, urlHostname) {
-  if (!policyDomain || !urlHostname) return false;
-  if (policyDomain === urlHostname) return true;
-  return urlHostname.endsWith("." + policyDomain);
-}
+// Sitemap compilation and request matching live in sitemapLib.js (loaded first).
+// urlInDomain applies the DOMAIN_ORIGINS mapping (e.g. gitlab.com -> the local
+// GitLab container) to both the policy lookup and the allowed-domains gate.
+const { compileTargets, matchRequest, urlInDomain } = self.CellmateSitemap;
 
 function isFromExtension(details) {
   return (
@@ -88,18 +71,15 @@ chrome.runtime.onInstalled.addListener(() => {
 
 // ====== TARGET STORE =========================================================
 //
-// targetsByDomain holds static targets (deny / allow_public), condition-based
-// targets (decision: "condition"), and stateful targets (decision: "stateful_allow").
-//
-// Static entry:
-//   { method, rawUrl, regex, decision: "allow"|"deny"|"allow_public", bodyPattern }
-//
-// Condition entry:
-//   { method, rawUrl, regex, decision: "condition", condition: { name, parameters, resolvedArgs } }
-//   resolvedArgs: pre-looked-up from sitemap at compile time — no argSpecMap needed at enforcement time
-//
-// Stateful entry:
-//   { method, rawUrl, regex, decision: "stateful_allow", rule_slug, bodyPattern }
+// targetsByDomain holds each domain's compiled targets (sitemapLib.compileTargets),
+// most specific first:
+//   { method, rawUrl, action, regex, specificity, graphql, decision, rule_slug,
+//     bodyPattern, resourceType, condition? }
+// decision is "allow" | "deny" | "allow_public" | "condition" | "stateful_allow".
+// A condition target carries condition: { name, parameters, resolvedArgs }, its
+// arg sources resolved when the policy was saved.
+// A GraphQL target (graphql: { type, field }) matches a request to its endpoint
+// that selects that root field.
 const targetsByDomain = Object.create(null);
 
 // In-memory remaining counts for stateful policies: { domain -> { slug -> { initial, remaining, exhausted } } }
@@ -109,70 +89,14 @@ const statefulStateByDomain = Object.create(null);
 self.funcCache = self.funcCache || new Map();
 self.snapshots = self.snapshots || new Map();
 
-function compileStaticTarget(t) {
-  return {
-    method:        (t.method || "").toUpperCase(),
-    rawUrl:        t.url,
-    regex:         compileTemplateToRegex(t.url),
-    decision:      t.decision,
-    bodyPattern:   t.body || null,
-    resourceType: t.resource_type || null,
-  };
-}
-
-function compileStatefulTarget(t) {
-  return {
-    method:       (t.method || "").toUpperCase(),
-    rawUrl:       t.url,
-    regex:        compileTemplateToRegex(t.url),
-    decision:     "stateful_allow",
-    rule_slug:    t.rule_slug,
-    bodyPattern:  t.body || null,
-    resourceType: t.resource_type || null,
-  };
-}
-
-// Pre-resolve arg sources from sitemap so the compiled entry is self-contained.
-function compileConditionTarget(c, sitemap) {
-  const cond = c.condition;
-  if (!cond || typeof cond.name !== "string" || !cond.name ||
-      !Array.isArray(cond.args) || typeof cond.parameters !== "object" || cond.parameters === null) {
-    console.error("[bg] condition_request has invalid condition, skipping:", c);
-    return null;
-  }
-  const sitemapEntry = (sitemap || []).find((s) => s.semantic_action === c.action);
-  const resolvedArgs = {};
-  for (const argName of (c.condition?.args || [])) {
-    const spec = sitemapEntry?.args?.[argName];
-    if (spec) resolvedArgs[argName] = spec; // { type, source: { type, url, selector } }
-  }
-
-  return {
-    method:        (c.method || "").toUpperCase(),
-    rawUrl:        c.url,
-    regex:         compileTemplateToRegex(c.url),
-    decision:      "condition",
-    rule_slug:     c.rule_slug || null,
-    resourceType: sitemapEntry?.resource_type || null,
-    condition: {
-      name:         c.condition.name,
-      parameters:   c.condition.parameters,
-      resolvedArgs, // pre-looked-up — no sitemap or action needed at enforcement time
-    },
-  };
-}
-
-// Build/replace one domain's compiled target list.
-// Returns a Promise that resolves when JS condition functions are preloaded.
-function setDomainTargets(domain, targetRequests = [], conditionRequests = [], sitemap = [], statefulRequests = [], statefulPolicies = {}) {
-  const compiledConditions = conditionRequests.map((c) => compileConditionTarget(c, sitemap)).filter(Boolean);
-  const compiledStateful = statefulRequests.map(compileStatefulTarget);
-
-  targetsByDomain[domain] = [
-    ...targetRequests.map(compileStaticTarget),
-    ...compiledConditions,
-    ...compiledStateful,
-  ];
+// Build/replace one domain's compiled target list from its stored payload.
+// `sitemap` is only present in payloads saved before condition targets carried
+// their own args. Returns a Promise that resolves when JS condition functions
+// are preloaded.
+function setDomainTargets(domain, value) {
+  const statefulPolicies = value.stateful_policies || {};
+  targetsByDomain[domain] = compileTargets(value, value.sitemap || []);
+  const compiledConditions = targetsByDomain[domain].filter((e) => e.decision === "condition");
 
   // Sync in-memory stateful state from storage values.
   if (!statefulStateByDomain[domain]) statefulStateByDomain[domain] = {};
@@ -212,7 +136,8 @@ function removeDomainTargets(domain) {
 
 // ====== CONDITION ENFORCEMENT ================================================
 
-function handleConditionRequest(details, domain, match, bodyObj) {
+// Returns true if the condition function allows the request. No side effects.
+function evaluateCondition(details, domain, match, bodyObj) {
   const { name, parameters, resolvedArgs } = match.condition;
 
   // Build function input from pre-resolved arg sources (DOM or request body).
@@ -224,13 +149,13 @@ function handleConditionRequest(details, domain, match, bodyObj) {
       raw = getCachedSnapshot(details.tabId, source.url, source.selector, self.snapshots);
       if (raw === null) {
         console.error("[bg] No DOM snapshot for", argName, "selector:", source.selector);
-        return { cancel: true };
+        return false;
       }
     } else if (source.type === "request_body") {
       raw = getNestedValue(bodyObj, source.path);
       if (raw === undefined || raw === null) {
         console.error("[bg] No request body value for", argName, "path:", source.path);
-        return { cancel: true };
+        return false;
       }
     } else {
       console.warn("[bg] Unsupported arg source type:", source.type, "for", argName);
@@ -240,7 +165,7 @@ function handleConditionRequest(details, domain, match, bodyObj) {
       const parsed = parseFloat(String(raw).replace(/[^0-9.-]+/g, ""));
       if (isNaN(parsed)) {
         console.error("[bg] Cannot parse number for", argName, ":", raw);
-        return { cancel: true };
+        return false;
       }
       input[argName] = parsed;
     } else {
@@ -250,30 +175,66 @@ function handleConditionRequest(details, domain, match, bodyObj) {
 
   const allowed = executeFunction(domain, { name, parameters }, input, self.funcCache);
   console.log(`[bg] Condition ${name}: ${allowed ? "ALLOW" : "DENY"}`);
-  if (allowed && match.rule_slug) {
-    return handleStatefulRequest(details, domain, match);
-  }
-  return allowed ? {} : { cancel: true };
+  return allowed;
 }
 
 // ====== STATEFUL ENFORCEMENT =================================================
 
-function handleStatefulRequest(details, domain, match) {
-  const state = (statefulStateByDomain[domain] || {})[match.rule_slug];
-  if (!state || state.exhausted || state.remaining <= 0) {
-    console.log("[bg] DENY (stateful exhausted):", details.method, details.url);
+// Spends `count` uses of each slug in `uses` (Map slug -> count), all or none:
+// returns false, spending nothing, if any slug has too few left.
+function consumeStateful(details, domain, uses) {
+  const domainState = statefulStateByDomain[domain] || {};
+  for (const [slug, count] of uses) {
+    const state = domainState[slug];
+    if (!state || state.exhausted || state.remaining < count) {
+      console.log("[bg] DENY (stateful exhausted):", slug, details.method, details.url);
+      return false;
+    }
+  }
+  for (const [slug, count] of uses) {
+    const state = domainState[slug];
+    state.remaining -= count;
+    if (state.remaining <= 0) {
+      state.remaining = 0;
+      state.exhausted = true;
+      console.log("[bg] Stateful policy exhausted:", slug, "domain:", domain);
+    }
+    console.log("[bg] ALLOW (stateful", slug, "remaining:", state.remaining, "):", details.method, details.url);
+  }
+  persistStatefulState(domain);
+  return true;
+}
+
+// ====== DECISION =============================================================
+
+// Decides a request from the targets it matched: one for a REST request, one
+// per selected root field for a GraphQL request. Any deny or failed condition
+// denies it; stateful uses are spent only once everything else has passed; any
+// allow_public sends it without cookies.
+function enforceMatches(details, domain, matches, bodyObj) {
+  const denied = matches.filter((m) => m.decision === "deny");
+  if (denied.length > 0) {
+    console.log("[bg] DENY:", details.method, details.url, "matched", denied[0].action || denied[0].rawUrl);
     return { cancel: true };
   }
-
-  state.remaining -= 1;
-  if (state.remaining <= 0) {
-    state.remaining = 0;
-    state.exhausted = true;
-    console.log("[bg] Stateful policy exhausted:", match.rule_slug, "domain:", domain);
+  for (const m of matches) {
+    if (m.decision === "condition" && !evaluateCondition(details, domain, m, bodyObj)) {
+      return { cancel: true };
+    }
   }
-  console.log("[bg] ALLOW (stateful, remaining:", state.remaining, "):", details.method, details.url);
-
-  persistStatefulState(domain);
+  const uses = new Map();
+  for (const m of matches) {
+    if ((m.decision === "stateful_allow" || m.decision === "condition") && m.rule_slug) {
+      uses.set(m.rule_slug, (uses.get(m.rule_slug) || 0) + 1);
+    }
+  }
+  if (uses.size > 0 && !consumeStateful(details, domain, uses)) {
+    return { cancel: true };
+  }
+  const unpermitted = matches.filter((m) => m.decision === "allow_public");
+  if (unpermitted.length > 0) {
+    pendingActionsByRequestId.set(details.requestId, "allow_public");
+  }
   return {};
 }
 
@@ -334,7 +295,7 @@ function loadAllFromStorage() {
       }
       if (!value || typeof value !== "object") continue;
       loads.push(
-        setDomainTargets(key, value.target_requests || [], value.condition_requests || [], value.sitemap || [], value.stateful_requests || [], value.stateful_policies || {})
+        setDomainTargets(key, value)
           .catch((err) => console.error("[bg] function preload failed:", key, err))
       );
     }
@@ -384,27 +345,22 @@ chrome.storage.onChanged.addListener((changes, area) => {
       continue;
     }
     if (typeof val !== "object") continue;
-    setDomainTargets(k, val.target_requests || [], val.condition_requests || [], val.sitemap || [], val.stateful_requests || [], val.stateful_policies || {})
+    setDomainTargets(k, val)
       .catch((err) => console.error("[bg] function preload failed:", k, err));
   }
 });
 
 // ====== MATCHING =============================================================
 
-// Returns { match, domain } or null.
-function findTargetForRequest(hostname, method, url, parsedBody, requestType) {
-  method = (method || "").toUpperCase();
-
+// Returns { domain, matches, error? } for the first policy domain covering
+// `url`, or null if none does. A REST request matches at most one target;
+// a GraphQL request matches one per selected root field. `error` means the
+// request could not be read (e.g. a malformed GraphQL query) and must be denied.
+function findTargetForRequest(method, url, parsedBody, requestType) {
   for (const [policyDomain, entries] of Object.entries(targetsByDomain)) {
-    if (!domainMatches(policyDomain, hostname)) continue;
-
-    for (const entry of entries) {
-      if (entry.method && entry.method !== method) continue;
-      if (!entry.regex.test(url)) continue;
-      if (entry.bodyPattern && !deepContains(entry.bodyPattern, parsedBody || {})) continue;
-      if (entry.resourceType && entry.resourceType !== requestType) continue;
-      return { match: entry, domain: policyDomain };
-    }
+    if (!urlInDomain(policyDomain, url)) continue;
+    const result = matchRequest(entries, method, url, parsedBody, requestType);
+    if (result.error || result.matches.length > 0) return { domain: policyDomain, ...result };
   }
   return null;
 }
@@ -454,32 +410,6 @@ function getNestedValue(obj, path) {
   return path.split(".").reduce((cur, key) => (cur != null ? cur[key] : undefined), obj);
 }
 
-function deepContains(pattern, target) {
-  if (pattern === null || pattern === undefined) return true;
-  if (target === null || target === undefined) return false;
-
-  const isObj = v => typeof v === "object" && v !== null;
-  if (!isObj(pattern)) return Object.is(pattern, target);
-
-  if (Array.isArray(pattern)) {
-    if (!Array.isArray(target)) return false;
-    return pattern.every(pItem =>
-      target.some(tItem =>
-        (isObj(pItem) || isObj(tItem))
-          ? JSON.stringify(pItem) === JSON.stringify(tItem)
-          : Object.is(pItem, tItem)
-      )
-    );
-  }
-
-  if (!isObj(target)) return false;
-  for (const [k, v] of Object.entries(pattern)) {
-    if (!(k in target)) return false;
-    if (!deepContains(v, target[k])) return false;
-  }
-  return true;
-}
-
 // ====== ENFORCEMENT ==========================================================
 
 const pendingActionsByRequestId = new Map();
@@ -492,13 +422,11 @@ chrome.webRequest.onBeforeRequest.addListener(
     // Only enforce policy on web requests — never block extension-internal or chrome:// URLs.
     if (!details.url.startsWith("http://") && !details.url.startsWith("https://")) return {};
 
-    const destHostname = hostnameOf(details.url);
     const method = details.method;
 
     // Deny requests to domains not in the extracted allowed list.
     if (allowedDomains.length > 0) {
-      const matchesAllowed = allowedDomains.some(d => domainMatches(d, destHostname));
-      if (!matchesAllowed) {
+      if (!allowedDomains.some((d) => urlInDomain(d, details.url))) {
         console.log("[bg] DENY (not in allowed domains):", details.method, details.url);
         // For main-frame navigations redirect to a friendly blocked page so the tab
         // is never left in Chrome's ERR_BLOCKED_BY_CLIENT error state (which causes
@@ -511,26 +439,13 @@ chrome.webRequest.onBeforeRequest.addListener(
     }
     const bodyObj = parseRequestBody(details);
 
-    const result = findTargetForRequest(destHostname, method, details.url, bodyObj, details.type);
-    if (result) {
-      const { match, domain } = result;
-      if (match.decision === "deny") {
-        console.log("[bg] DENY:", method, details.url, "matched", match.rawUrl);
-        return { cancel: true };
-      }
-      if (match.decision === "allow_public") {
-        pendingActionsByRequestId.set(details.requestId, "allow_public");
-        return {};
-      }
-      if (match.decision === "condition") {
-        return handleConditionRequest(details, domain, match, bodyObj);
-      }
-      if (match.decision === "stateful_allow") {
-        return handleStatefulRequest(details, domain, match);
-      }
+    const result = findTargetForRequest(method, details.url, bodyObj, details.type);
+    if (!result) return {};
+    if (result.error) {
+      console.log("[bg] DENY (" + result.error + "):", method, details.url);
+      return { cancel: true };
     }
-
-    return {};
+    return enforceMatches(details, result.domain, result.matches, bodyObj);
   },
   { urls: ["<all_urls>"] },
   ["blocking", "requestBody"]

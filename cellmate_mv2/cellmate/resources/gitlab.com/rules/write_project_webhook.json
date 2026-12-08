@@ -1,6 +1,10 @@
 {
     "effect": "allow",
-    "action": ["AddWebhook", "EditWebhook", "DeleteWebhook"],
+    "action": [
+        "AddWebhook",
+        "EditWebhook",
+        "DeleteWebhook"
+    ],
     "sensitive": true,
     "description": "Allow write access to project webhooks."
 }

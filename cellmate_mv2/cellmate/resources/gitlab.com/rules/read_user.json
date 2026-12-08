@@ -1,5 +1,8 @@
 {
     "effect": "allow",
-    "action": ["GetCurrentUser"],
-    "description": "Allow read access to user profile under user settings."
+    "action": [
+        "GetProfile",
+        "GetPreferences"
+    ],
+    "description": "Allow read access to your user profile and preferences under user settings."
 }

@@ -1,6 +1,9 @@
 {
     "effect": "allow",
-    "action": ["CreateDeployToken", "DeleteDeployToken"],
+    "action": [
+        "CreateDeployToken",
+        "RevokeDeployToken"
+    ],
     "sensitive": true,
     "stateful": true,
     "description": "Grants write access to project deploy tokens."

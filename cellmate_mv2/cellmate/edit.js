@@ -14,6 +14,11 @@ const storageSet = (obj) => new Promise((res, rej) =>
 
 // ── Resource loading ──────────────────────────────────────────────────────────
 
+const {
+  normalizeSitemap, computeTargetRequests,
+  isStatefulRule, getDefaultStatefulCount, getStatefulCount,
+} = globalThis.CellmateSitemap; // sitemapLib.js, loaded before this module
+
 async function fetchJson(extPath) {
   const url = chrome.runtime.getURL(extPath);
   const resp = await fetch(url);
@@ -21,12 +26,35 @@ async function fetchJson(extPath) {
   return resp.json();
 }
 
+// Like fetchJson, but null if the file is not packaged. A file that exists
+// but does not parse still throws.
+async function fetchJsonIfPresent(extPath) {
+  let resp;
+  try {
+    resp = await fetch(chrome.runtime.getURL(extPath));
+  } catch {
+    return null; // Chrome rejects a fetch of a missing extension file
+  }
+  if (resp.status === 404) return null;
+  if (!resp.ok) throw new Error(`Fetch failed ${resp.status}: ${extPath}`);
+  return resp.json();
+}
+
+// The OpenAPI sitemap (sitemap_complete.json) if the domain has one, else the
+// legacy sitemap.json; either way a flat array of entries.
+async function loadSitemap(base, domain) {
+  const raw = (await fetchJsonIfPresent(`${base}/sitemap_complete.json`))
+    ?? await fetchJson(`${base}/sitemap.json`);
+  return normalizeSitemap(raw, domain);
+}
+
 async function loadDomainResources(domain) {
   const base = `resources/${domain}`;
-  const [template, sitemap, rulesIndex] = await Promise.all([
+  const [template, sitemap, rulesIndex, actions] = await Promise.all([
     fetchJson(`${base}/policy.json`),
-    fetchJson(`${base}/sitemap.json`),
+    loadSitemap(base, domain),
     fetchJson(`${base}/rules/index.json`),
+    fetchJsonIfPresent(`${base}/actions.json`), // semantic action -> operationIds
   ]);
   const entries = await Promise.all(
     rulesIndex.map(async fname => {
@@ -34,7 +62,7 @@ async function loadDomainResources(domain) {
       return [fname.replace(/\.json$/i, ""), obj];
     })
   );
-  return { template, sitemap, rulesMap: Object.fromEntries(entries) };
+  return { template, sitemap, actions: actions || {}, rulesMap: Object.fromEntries(entries) };
 }
 
 // ── Policy helpers ────────────────────────────────────────────────────────────
@@ -45,13 +73,6 @@ function getRuleParameters(rule) {
 }
 function hasRuleArguments(rule) {
   return Object.keys(getRuleParameters(rule)).length > 0 || isStatefulRule(rule);
-}
-function isStatefulRule(rule) {
-  return rule?.stateful === true || (typeof rule?.stateful === "number" && rule.stateful > 0);
-}
-function getDefaultStatefulCount(rule) {
-  return typeof rule?.stateful === "number" && Number.isFinite(rule.stateful)
-    ? Math.max(0, Math.floor(rule.stateful)) : 1;
 }
 function getLiteralOptions(type) {
   const match = String(type || "").match(/^List\[Literal\[(.*)\]\]$/);
@@ -373,12 +394,6 @@ function extractStoredStatefulValues(existingEntry) {
   return result;
 }
 
-function getStatefulCount(rule, rawValue) {
-  if (rawValue === null || rawValue === undefined || rawValue === "") return getDefaultStatefulCount(rule);
-  const parsed = parseInt(rawValue, 10);
-  return Number.isFinite(parsed) ? Math.max(0, parsed) : getDefaultStatefulCount(rule);
-}
-
 function compilePolicy(template, rulesMap, selectedSlugs, paramValues = {}) {
   const policy = JSON.parse(JSON.stringify(template));
   policy.rules = selectedSlugs.map(slug => {
@@ -394,81 +409,6 @@ function compilePolicy(template, rulesMap, selectedSlugs, paramValues = {}) {
     return rule;
   });
   return policy;
-}
-
-function computeTargetRequests(policyObj, sitemapObj, rulesMap = {}, selectedSlugs = [], paramValues = {}) {
-  const rules = Array.isArray(policyObj?.rules) ? policyObj.rules : [];
-  const sitemapEntries = Array.isArray(sitemapObj) ? sitemapObj
-    : (Array.isArray(sitemapObj?.entries) ? sitemapObj.entries : sitemapObj);
-  if (!Array.isArray(sitemapEntries)) throw new Error("Invalid sitemapObj");
-
-  const allowedActions = new Set();
-  const conditionRulesByAction = new Map();
-  const statefulRulesByAction = new Map();
-  const stateful_policies = {};
-
-  for (const slug of selectedSlugs) {
-    const rawRule = rulesMap[slug];
-    if (!isStatefulRule(rawRule)) continue;
-    const actions = Array.isArray(rawRule.action) ? rawRule.action : (rawRule.action ? [rawRule.action] : []);
-    const count = getStatefulCount(rawRule, paramValues[slug]?.STATEFUL_TIMES);
-    stateful_policies[slug] = { slug, initial: count, remaining: count, actions, exhausted: count <= 0 };
-    for (const a of actions) { if (typeof a === "string" && a) statefulRulesByAction.set(a, slug); }
-  }
-
-  for (const rule of rules) {
-    if (!rule || typeof rule !== "object") continue;
-    const effect = String(rule.effect || "").toLowerCase();
-    const actions = Array.isArray(rule.action) ? rule.action : (rule.action ? [rule.action] : []);
-    if (effect === "allow") {
-      for (const a of actions) if (typeof a === "string" && a) allowedActions.add(a);
-    } else if (effect === "condition") {
-      for (const a of actions) if (typeof a === "string" && a) conditionRulesByAction.set(a, rule);
-    }
-  }
-
-  const target_requests = [], condition_requests = [], stateful_requests = [];
-
-  for (const entry of sitemapEntries) {
-    if (!entry || typeof entry !== "object") continue;
-    const method = String(entry.method || "").toUpperCase();
-    const urlTemplate = entry.url;
-    const body = entry.body || {};
-    const semanticAction = entry.semantic_action;
-    if (!method || !urlTemplate) continue;
-
-    if (typeof semanticAction === "string" && allowedActions.has(semanticAction)) {
-      const statefulSlug = statefulRulesByAction.get(semanticAction);
-      if (statefulSlug) {
-        const t = { url: urlTemplate, method, action: semanticAction, rule_slug: statefulSlug, decision: "stateful_allow" };
-        if (entry.resource_type) t.resource_type = entry.resource_type;
-        if (body && Object.keys(body).length > 0) t.body = body;
-        stateful_requests.push(t);
-      }
-      continue;
-    }
-
-    if (typeof semanticAction === "string" && conditionRulesByAction.has(semanticAction)) {
-      const rule = conditionRulesByAction.get(semanticAction);
-      const cond = rule.condition;
-      if (!cond || typeof cond.name !== "string" || !cond.name ||
-          !Array.isArray(cond.args) || typeof cond.parameters !== "object" || cond.parameters === null) {
-        console.warn("[edit] Invalid condition for action:", semanticAction);
-        continue;
-      }
-      condition_requests.push({
-        url: urlTemplate, method, action: semanticAction, condition: rule.condition,
-        rule_slug: statefulRulesByAction.get(semanticAction) || null,
-      });
-      continue;
-    }
-
-    const t = { url: urlTemplate, method, decision: "deny" };
-    if (body && Object.keys(body).length > 0) t.body = body;
-    target_requests.push(t);
-  }
-
-  return { target_requests, condition_requests, stateful_requests, stateful_policies };
 }
 
 // ── Status helper ─────────────────────────────────────────────────────────────
@@ -578,7 +518,7 @@ async function enterAgentMode() {
   }
 
   // ── Normal flow: resources found ──
-  const { template, rulesMap, sitemap } = resources;
+  const { template, rulesMap, sitemap, actions } = resources;
 
   const stored = await storageGet(domain);
   const existingEntry = stored[domain] || null;
@@ -617,8 +557,9 @@ async function enterAgentMode() {
       const paramValues = collectParameterValues();
       const compiledPolicy = compilePolicy(template, rulesMap, selected, paramValues);
       const { target_requests, condition_requests, stateful_requests, stateful_policies } =
-        computeTargetRequests(compiledPolicy, sitemap, rulesMap, selected, paramValues);
+        computeTargetRequests(compiledPolicy, sitemap, rulesMap, selected, paramValues, actions);
 
+      // No sitemap in the payload: condition targets carry their own args.
       const payload = {
         policy: compiledPolicy,
         selected_rule_slugs: selected,
@@ -626,7 +567,6 @@ async function enterAgentMode() {
         condition_requests,
         stateful_requests,
         stateful_policies,
-        sitemap,
       };
 
       await storageSet({ [domain]: payload });

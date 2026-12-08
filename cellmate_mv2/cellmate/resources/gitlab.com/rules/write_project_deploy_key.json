@@ -1,6 +1,11 @@
 {
     "effect": "allow",
-    "action": ["AddDeployKey", "UpdateDeployKey", "DeleteDeployKey"],
+    "action": [
+        "AddDeployKey",
+        "UpdateDeployKey",
+        "DisableDeployKey",
+        "EnableDeployKey"
+    ],
     "sensitive": true,
     "description": "Allow write access to project deploy keys."
 }

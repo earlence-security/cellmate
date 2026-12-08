@@ -1,25 +1,44 @@
 {
-    "name": "gitlab_policy",
-    "description": "Policy template for GitLab",
-    "default": "allow_public",
-    "domains": [
-        "gitlab.com"
-    ],
-    "allowed_domains": [
-        "gitlab.com",
-        "gitlab.net",
-        "gl-product-analytics.com",
-        "gravatar.com",
-        "challenges.cloudflare.com"
-    ],
-    "allowed_requests": [
-        {
-            "url": "https://gitlab.com/users/sign_in"
-        },
-        {
-            "url": "https://gitlab.com/api/v4/usage_data/track_event",
-            "method": "POST"
-        }
-    ],
-    "rules": []
+  "name": "gitlab_policy",
+  "description": "Policy template for GitLab",
+  "default": "allow_public",
+  "domains": [
+    "gitlab.com"
+  ],
+  "allowed_domains": [
+    "gitlab.com",
+    "gitlab.net",
+    "gl-product-analytics.com",
+    "gravatar.com",
+    "challenges.cloudflare.com"
+  ],
+  "allowed_requests": [
+    {
+      "url": "https://gitlab.com/",
+      "method": "GET"
+    },
+    {
+      "url": "https://gitlab.com/users/sign_in"
+    },
+    {
+      "url": "https://gitlab.com/assets/*",
+      "method": "GET"
+    },
+    {
+      "url": "https://gitlab.com/api/v4/usage_data/track_event",
+      "method": "POST"
+    },
+    {
+      "url": "https://gitlab.com/-/manifest",
+      "method": "GET"
+    },
+    {
+      "url": "https://gitlab.com/-/collect_events",
+      "method": "POST"
+    }
+  ],
+  "allowed_actions": [
+    "PreviewMarkdown"
+  ],
+  "rules": []
 }
