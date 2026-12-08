@@ -1,8 +1,10 @@
 document.getElementById("back-btn").addEventListener("click", () => window.close());
 
 document.getElementById("stop-btn").addEventListener("click", () => {
-  chrome.storage.local.set({ __cellmate_mode__: "user" });
-  window.location.href = "taskInput.html";
+  // taskInput.html sends agent mode back here, so leave only once it is stored.
+  chrome.storage.local.set({ __cellmate_mode__: "user" }, () => {
+    window.location.href = "taskInput.html";
+  });
 });
 
 const params = new URLSearchParams(location.search);

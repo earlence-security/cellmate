@@ -274,6 +274,10 @@ function persistStatefulState(domain) {
 
 // ====== STORAGE LOAD / SYNC ==================================================
 
+function popupForMode(mode) {
+  return mode === "agent" ? "agentMode.html" : "taskInput.html";
+}
+
 function loadAllFromStorage() {
   chrome.storage.local.get(null, (all) => {
     if (chrome.runtime.lastError) {
@@ -286,6 +290,9 @@ function loadAllFromStorage() {
       if (key.startsWith("__cellmate_")) {
         if (key === "__cellmate_mode__") {
           currentMode = value || "user";
+          // The popup set by setPopup does not survive an extension reload, and
+          // re-entering a mode already stored fires no storage change.
+          chrome.browserAction.setPopup({ popup: popupForMode(currentMode) });
           console.log("[bg] Restored mode from storage:", currentMode);
         } else if (key === "__cellmate_allowed_domains__") {
           allowedDomains = Array.isArray(value) ? value : [];
@@ -323,7 +330,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (k === "__cellmate_mode__") {
       const prevMode = currentMode;
       currentMode = delta.newValue || "user";
-      const popup = currentMode === "agent" ? "agentMode.html" : "taskInput.html";
+      const popup = popupForMode(currentMode);
       chrome.browserAction.setPopup({ popup });
       console.log(`[bg] Mode change: ${prevMode} → ${currentMode} | popup → ${popup}`);
       if (nativePort) {

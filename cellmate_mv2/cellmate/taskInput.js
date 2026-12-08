@@ -163,7 +163,14 @@ proceedBtn.addEventListener("click", async () => {
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 (async function init() {
-  const stored = await storageGet(["api_key", "__cellmate_task__"]);
+  const stored = await storageGet(["api_key", "__cellmate_task__", "__cellmate_mode__"]);
+
+  // In agent mode the popup belongs to agentMode.html; this page can still be
+  // opened as the manifest's default popup (e.g. right after a reload).
+  if (stored.__cellmate_mode__ === "agent") {
+    window.location.href = "agentMode.html";
+    return;
+  }
 
   if (stored.api_key) {
     savedApiKey = stored.api_key;
