@@ -20,6 +20,17 @@ function isFromExtension(details) {
 let currentMode = "user";
 let nativePort = null;
 let allowedDomains = []; // set from __cellmate_allowed_domains__ on mode change / load
+// Each stored policy's own allowed_domains (e.g. gravatar.com for GitLab avatars),
+// let through while that policy's domain is one of allowedDomains.
+const policyAllowedDomains = Object.create(null);
+
+function isAllowedDestination(url) {
+  for (const d of allowedDomains) {
+    if (urlInDomain(d, url)) return true;
+    if ((policyAllowedDomains[d] || []).some((extra) => urlInDomain(extra, url))) return true;
+  }
+  return false;
+}
 
 function launchProxy() {
   if (nativePort) {
@@ -96,6 +107,8 @@ self.snapshots = self.snapshots || new Map();
 function setDomainTargets(domain, value) {
   const statefulPolicies = value.stateful_policies || {};
   targetsByDomain[domain] = compileTargets(value, value.sitemap || []);
+  const extra = value.policy?.allowed_domains;
+  policyAllowedDomains[domain] = Array.isArray(extra) ? extra.filter((d) => typeof d === "string") : [];
   const compiledConditions = targetsByDomain[domain].filter((e) => e.decision === "condition");
 
   // Sync in-memory stateful state from storage values.
@@ -131,6 +144,7 @@ function setDomainTargets(domain, value) {
 function removeDomainTargets(domain) {
   delete targetsByDomain[domain];
   delete statefulStateByDomain[domain];
+  delete policyAllowedDomains[domain];
   console.log("[bg] removeDomainTargets:", domain);
 }
 
@@ -215,10 +229,12 @@ function enforceMatches(details, domain, matches, bodyObj) {
   const denied = matches.filter((m) => m.decision === "deny");
   if (denied.length > 0) {
     console.log("[bg] DENY:", details.method, details.url, "matched", denied[0].action || denied[0].rawUrl);
+    logDecision(details, domain, "deny", "not permitted", denied);
     return { cancel: true };
   }
   for (const m of matches) {
     if (m.decision === "condition" && !evaluateCondition(details, domain, m, bodyObj)) {
+      logDecision(details, domain, "deny", "condition failed", [m]);
       return { cancel: true };
     }
   }
@@ -229,14 +245,67 @@ function enforceMatches(details, domain, matches, bodyObj) {
     }
   }
   if (uses.size > 0 && !consumeStateful(details, domain, uses)) {
+    logDecision(details, domain, "deny", "uses exhausted", matches.filter((m) => uses.has(m.rule_slug)));
     return { cancel: true };
   }
   const unpermitted = matches.filter((m) => m.decision === "allow_public");
   if (unpermitted.length > 0) {
+    console.log("[bg] Not permitted, sending without cookies:", details.method, details.url,
+      "ops:", [...new Set(unpermitted.map((m) => m.action || m.rawUrl))].join(", "));
     pendingActionsByRequestId.set(details.requestId, "allow_public");
+    logDecision(details, domain, "allow_public", "not permitted", unpermitted);
   }
   return {};
 }
+
+// ====== DECISION LOG =========================================================
+//
+// Requests that were denied or sent without cookies, with the operations that
+// decided them, so the rules a task is missing can be found: run the task, then
+// call cellmateDecisionSummary() in this console. The log is kept in storage
+// under __cellmate_decision_log__ (most recent DECISION_LOG_MAX entries);
+// cellmateClearDecisionLog() empties it.
+const DECISION_LOG_KEY = "__cellmate_decision_log__";
+const DECISION_LOG_MAX = 500;
+let decisionLog = [];
+let decisionLogTimer = null;
+
+function logDecision(details, domain, decision, reason, matches = []) {
+  decisionLog.push({
+    time: Date.now(), domain, decision, reason,
+    method: details.method, url: details.url, type: details.type,
+    ops: [...new Set(matches.map((m) => m.action || m.rawUrl))],
+  });
+  if (decisionLog.length > DECISION_LOG_MAX) decisionLog = decisionLog.slice(-DECISION_LOG_MAX);
+  if (!decisionLogTimer) {
+    decisionLogTimer = setTimeout(() => {
+      decisionLogTimer = null;
+      chrome.storage.local.set({ [DECISION_LOG_KEY]: decisionLog });
+    }, 2000);
+  }
+}
+
+// One row per (decision, operation), most frequent first, with an example request.
+self.cellmateDecisionSummary = function () {
+  const rows = new Map();
+  for (const e of decisionLog) {
+    for (const op of e.ops.length > 0 ? e.ops : [`(${e.reason})`]) {
+      const key = `${e.decision} ${op}`;
+      const row = rows.get(key) || { decision: e.decision, op, reason: e.reason, count: 0, example: "" };
+      row.count += 1;
+      row.example = `${e.method} ${e.url}`;
+      rows.set(key, row);
+    }
+  }
+  const out = [...rows.values()].sort((a, b) => b.count - a.count);
+  console.table(out);
+  return out;
+};
+
+self.cellmateClearDecisionLog = function () {
+  decisionLog = [];
+  chrome.storage.local.remove(DECISION_LOG_KEY);
+};
 
 // Persist current in-memory stateful state back to chrome.storage.local.
 // Reads the stored entry, overlays the latest in-memory remaining/exhausted values,
@@ -294,6 +363,8 @@ function loadAllFromStorage() {
           // re-entering a mode already stored fires no storage change.
           chrome.browserAction.setPopup({ popup: popupForMode(currentMode) });
           console.log("[bg] Restored mode from storage:", currentMode);
+        } else if (key === DECISION_LOG_KEY) {
+          if (Array.isArray(value)) decisionLog = value.slice(-DECISION_LOG_MAX);
         } else if (key === "__cellmate_allowed_domains__") {
           allowedDomains = Array.isArray(value) ? value : [];
           console.log("[bg] Restored allowed domains:", allowedDomains);
@@ -345,6 +416,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
       }
       continue;
     }
+
+    if (k.startsWith("__cellmate_")) continue; // internal keys, e.g. the decision log
 
     const val = delta.newValue;
     if (val === undefined || val === null) {
@@ -431,10 +504,11 @@ chrome.webRequest.onBeforeRequest.addListener(
 
     const method = details.method;
 
-    // Deny requests to domains not in the extracted allowed list.
+    // Deny requests to domains not in the extracted allowed list (or their policies' allowed_domains).
     if (allowedDomains.length > 0) {
-      if (!allowedDomains.some((d) => urlInDomain(d, details.url))) {
+      if (!isAllowedDestination(details.url)) {
         console.log("[bg] DENY (not in allowed domains):", details.method, details.url);
+        logDecision(details, null, "deny", "domain not allowed");
         // For main-frame navigations redirect to a friendly blocked page so the tab
         // is never left in Chrome's ERR_BLOCKED_BY_CLIENT error state (which causes
         // a crash on refresh after mode change).
@@ -450,6 +524,7 @@ chrome.webRequest.onBeforeRequest.addListener(
     if (!result) return {};
     if (result.error) {
       console.log("[bg] DENY (" + result.error + "):", method, details.url);
+      logDecision(details, result.domain, "deny", result.error);
       return { cancel: true };
     }
     return enforceMatches(details, result.domain, result.matches, bodyObj);

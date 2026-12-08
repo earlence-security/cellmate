@@ -584,6 +584,22 @@ describe("normal site traffic", () => {
     assert.equal(bg.send("POST", G, { json: { query: "{ notInTheSitemap { id } }" } }), "allow");
   });
 
+  test("the policy's allowed_domains pass the gate while its domain is allowed", async () => {
+    const payload = buildPayload("gitlab.com", GITLAB, []);
+    const bg = startBackground({ "gitlab.com": payload, __cellmate_mode__: "agent",
+      __cellmate_allowed_domains__: ["gitlab.com"] });
+    await settle();
+    assert.equal(bg.send("GET", "https://www.gravatar.com/avatar/813e?s=80&d=identicon", { type: "image" }), "allow");
+    assert.equal(bg.send("GET", "https://example.org/x"), "deny");
+  });
+
+  test("another policy's allowed_domains do not apply to this task", async () => {
+    const payload = buildPayload("gitlab.com", GITLAB, []);
+    const bg = startBackground({ "gitlab.com": payload, __cellmate_mode__: "agent",
+      __cellmate_allowed_domains__: ["amazon.com"] });
+    await settle();
+    assert.equal(bg.send("GET", "https://www.gravatar.com/avatar/813e", { type: "image" }), "deny");
+  });
 });
 
 // ── Enforcement in the background page ──────────────────────────────────────
@@ -738,6 +754,39 @@ describe("creating work items: type condition", () => {
     const bg = await gitlab(["write_project_issue", "create_project_issue_restricted_type"],
       { create_project_issue_restricted_type: { allowedTypes: ["Issue"] } });
     assert.equal(bg.send("POST", G, { json: create(type(2)) }), "allow");
+  });
+});
+
+describe("decision log", () => {
+  test("records denied and cookie-stripped requests with the ops that decided them", async () => {
+    const bg = await gitlab(["read_project_issue"]);
+    bg.send("GET", `${GL}/grp/test/-/issues/3`, { type: "main_frame" });            // allowed: not logged
+    bg.send("GET", `${GL}/-/autocomplete/users?search=a`);                         // stripped
+    bg.send("GET", `${GL}/-/autocomplete/users?search=b`);                         // stripped
+    bg.send("POST", `${GL}/api/graphql`, { json: { query: "{ workItem(" } });       // denied: unparsable
+    const rows = bg.ctx.cellmateDecisionSummary();
+    const byOp = Object.fromEntries(rows.map((r) => [r.op, r]));
+    assert.equal(byOp.get_autocomplete_users.decision, "allow_public");
+    assert.equal(byOp.get_autocomplete_users.count, 2);
+    assert.equal(byOp["(unparsable GraphQL query)"].decision, "deny");
+    assert.ok(!rows.some((r) => r.op === "get_namespace_project_issue"));
+  });
+
+  test("is persisted to storage, survives a restart, and never loads as a domain", async () => {
+    const bg = await gitlab([]);
+    bg.send("GET", `${GL}/-/autocomplete/users`);
+    await new Promise((r) => setTimeout(r, 2100));
+    const log = bg.store.__cellmate_decision_log__;
+    assert.equal(log.length, 1);
+    bg.listeners.storageChanged({ __cellmate_decision_log__: { newValue: log } }, "local");
+    assert.ok(!vm.runInContext("'__cellmate_decision_log__' in targetsByDomain", bg.ctx));
+
+    const restarted = startBackground(bg.store);
+    await settle();
+    assert.equal(restarted.ctx.cellmateDecisionSummary()[0].op, "get_autocomplete_users");
+    restarted.ctx.cellmateClearDecisionLog();
+    assert.equal(restarted.ctx.cellmateDecisionSummary().length, 0);
+    assert.ok(!("__cellmate_decision_log__" in restarted.store));
   });
 });
 
