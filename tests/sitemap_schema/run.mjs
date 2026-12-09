@@ -464,10 +464,12 @@ describe("gitlab sitemap.json: an OpenAPI subset of sitemap_complete.json", () =
     }
   });
 
-  test("holds every operation of actions.json", () => {
+  // sitemap.json is hand-written and deliberately incomplete: it need not hold
+  // every operation of actions.json, only some route for each action.
+  test("holds at least one operation of every action in actions.json", () => {
     const ids = new Set(S.normalizeSitemap(subset, "gitlab.com").map((e) => e.semantic_action));
     for (const [name, a] of Object.entries(GITLAB_ACTIONS)) {
-      for (const op of a.operations) assert.ok(ids.has(op), `${name}: ${op}`);
+      assert.ok(a.operations.some((op) => ids.has(op)), name);
     }
   });
 

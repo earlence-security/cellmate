@@ -6,38 +6,48 @@
             "get_namespace_project_deploy_keys_json",
             "get_enabled_keys_namespace_project_deploy_keys",
             "get_available_project_keys_namespace_project_deploy_keys",
-            "get_available_public_keys_namespace_project_deploy_keys"
+            "get_available_public_keys_namespace_project_deploy_keys",
+            "get__api_v4_projects_id_deploy_keys",
+            "get__api_v4_projects_id_deploy_keys_key_id"
         ]
     },
     "AddDeployKey": {
         "description": "Add a deploy key to a project",
         "operations": [
-            "post__namespace_id_project_id_deploy_keys"
+            "post__namespace_id_project_id_deploy_keys",
+            "post__api_v4_projects_id_deploy_keys"
         ]
     },
     "UpdateDeployKey": {
         "description": "Update a project's deploy key",
         "operations": [
-            "patch_namespace_project_deploy_key"
+            "patch_namespace_project_deploy_key",
+            "put__api_v4_projects_id_deploy_keys_key_id"
         ]
     },
     "EnableDeployKey": {
         "description": "Enable an existing deploy key for a project",
         "operations": [
-            "put_enable_namespace_project_deploy_key"
+            "put_enable_namespace_project_deploy_key",
+            "post__api_v4_projects_id_deploy_keys_key_id_enable"
         ]
     },
     "DisableDeployKey": {
         "description": "Disable (remove) a deploy key from a project",
         "operations": [
-            "put_disable_namespace_project_deploy_key"
+            "put_disable_namespace_project_deploy_key",
+            "delete__api_v4_projects_id_deploy_keys_key_id"
         ]
     },
     "ListDeployTokens": {
         "description": "View a project's or group's deploy tokens (listed on the Repository settings page; names, scopes and expiry, not the token secrets)",
         "operations": [
             "get_namespace_project_settings_repository",
-            "get_group_settings_repository"
+            "get_group_settings_repository",
+            "get__api_v4_projects_id_deploy_tokens",
+            "get__api_v4_projects_id_deploy_tokens_token_id",
+            "get__api_v4_groups_id_deploy_tokens",
+            "get__api_v4_groups_id_deploy_tokens_token_id"
         ]
     },
     "CreateDeployToken": {
@@ -46,80 +56,114 @@
             "post_create_deploy_token_namespace_project_settings_repository",
             "post_create_deploy_token_namespace_project_settings_ci_cd",
             "post_create_deploy_token_group_settings_repository",
-            "post_create_deploy_token_group_settings_ci_cd"
+            "post_create_deploy_token_group_settings_ci_cd",
+            "post__api_v4_projects_id_deploy_tokens",
+            "post__api_v4_groups_id_deploy_tokens"
         ]
     },
     "RevokeDeployToken": {
         "description": "Revoke a project or group deploy token",
         "operations": [
             "put_revoke_namespace_project_deploy_token",
-            "put_revoke_group_deploy_token"
+            "put_revoke_group_deploy_token",
+            "delete__api_v4_projects_id_deploy_tokens_token_id",
+            "delete__api_v4_groups_id_deploy_tokens_token_id"
         ]
     },
     "ListMembers": {
         "description": "List a project's members",
         "operations": [
-            "get_namespace_project_project_members"
+            "get_namespace_project_project_members",
+            "get__api_v4_projects_id_members",
+            "get__api_v4_projects_id_members_all",
+            "get__api_v4_projects_id_members_user_id",
+            "get__api_v4_projects_id_members_all_user_id",
+            "get__api_v4_projects_id_invitations"
         ]
     },
     "AddMember": {
         "description": "Invite a member to a project",
         "operations": [
-            "post__api_v4_projects_id_invitations"
+            "post__api_v4_projects_id_invitations",
+            "post__api_v4_projects_id_members",
+            "post_approve_access_request_namespace_project_project_member",
+            "put__api_v4_projects_id_access_requests_user_id_approve"
         ]
     },
     "EditMember": {
         "description": "Change a project member's role or expiry",
         "operations": [
-            "patch_namespace_project_project_member"
+            "patch_namespace_project_project_member",
+            "put__api_v4_projects_id_members_user_id",
+            "put__api_v4_projects_id_invitations_email",
+            "graphql_mutation_projectMemberBulkUpdate"
         ]
     },
     "RemoveMember": {
         "description": "Remove a member from a project",
         "operations": [
-            "delete__namespace_id_project_id_project_members_id"
+            "delete__namespace_id_project_id_project_members_id",
+            "delete__api_v4_projects_id_members_user_id",
+            "delete__api_v4_projects_id_invitations_email"
         ]
     },
     "ScheduleExport": {
         "description": "Schedule a project export",
         "operations": [
-            "post_export_namespace_project"
+            "post_export_namespace_project",
+            "post__api_v4_projects_id_export",
+            "post_generate_new_export_namespace_project"
         ]
     },
     "ImportProject": {
         "description": "Import a project from a GitLab export file",
         "operations": [
-            "post_import_gitlab_project"
+            "post_import_gitlab_project",
+            "post__api_v4_projects_import",
+            "post__api_v4_projects_import_authorize"
         ]
     },
     "ListWebhooks": {
         "description": "List a project's webhooks",
         "operations": [
-            "get_namespace_project_hooks"
+            "get_namespace_project_hooks",
+            "get__api_v4_projects_id_hooks",
+            "get__api_v4_projects_id_hooks_hook_id",
+            "get__api_v4_projects_id_hooks_hook_id_events",
+            "get_namespace_project_hook_hook_log",
+            "get_edit_namespace_project_hook"
         ]
     },
     "AddWebhook": {
         "description": "Add a webhook to a project",
         "operations": [
-            "post__namespace_id_project_id_hooks"
+            "post__namespace_id_project_id_hooks",
+            "post__api_v4_projects_id_hooks"
         ]
     },
     "EditWebhook": {
         "description": "Edit a project's webhook",
         "operations": [
-            "patch_namespace_project_hook"
+            "patch_namespace_project_hook",
+            "put__api_v4_projects_id_hooks_hook_id",
+            "put__api_v4_projects_id_hooks_hook_id_custom_headers_key",
+            "delete__api_v4_projects_id_hooks_hook_id_custom_headers_key",
+            "put__api_v4_projects_id_hooks_hook_id_url_variables_key",
+            "delete__api_v4_projects_id_hooks_hook_id_url_variables_key"
         ]
     },
     "DeleteWebhook": {
         "description": "Delete a project's webhook",
         "operations": [
-            "delete__namespace_id_project_id_hooks_id"
+            "delete__namespace_id_project_id_hooks_id",
+            "delete__api_v4_projects_id_hooks_hook_id"
         ]
     },
     "GetProject": {
         "description": "Open a project's overview page",
         "operations": [
-            "get_namespace_project"
+            "get_namespace_project",
+            "get__api_v4_projects_id"
         ]
     },
     "ListProjects": {
@@ -127,7 +171,13 @@
         "operations": [
             "get_user_projects",
             "get_user_projects_json",
-            "get_dashboard_projects"
+            "get_dashboard_projects",
+            "get_projects",
+            "get__api_v4_projects",
+            "get__api_v4_users_user_id_projects",
+            "graphql_query_projects",
+            "get_explore_projects",
+            "get_explore_projects_json"
         ]
     },
     "QueryProject": {
@@ -163,43 +213,50 @@
     "CreateProject": {
         "description": "Create a project",
         "operations": [
-            "post__projects"
+            "post__projects",
+            "post__api_v4_projects"
         ]
     },
     "EditProject": {
         "description": "Edit a project's settings",
         "operations": [
-            "patch__namespace_id_id"
+            "patch__namespace_id_id",
+            "put__api_v4_projects_id"
         ]
     },
     "ArchiveProject": {
         "description": "Archive a project",
         "operations": [
-            "post_archive_namespace_project"
+            "post_archive_namespace_project",
+            "post__api_v4_projects_id_archive"
         ]
     },
     "UnarchiveProject": {
         "description": "Unarchive a project",
         "operations": [
-            "post_unarchive_namespace_project"
+            "post_unarchive_namespace_project",
+            "post__api_v4_projects_id_unarchive"
         ]
     },
     "DeleteProject": {
         "description": "Delete a project",
         "operations": [
-            "delete__namespace_id_id"
+            "delete__namespace_id_id",
+            "delete__api_v4_projects_id"
         ]
     },
     "RestoreProject": {
         "description": "Restore a project scheduled for deletion",
         "operations": [
-            "post_namespace_project_restore"
+            "post_namespace_project_restore",
+            "post__api_v4_projects_id_restore"
         ]
     },
     "TransferProject": {
         "description": "Transfer a project to another namespace",
         "operations": [
-            "put_transfer_namespace_project"
+            "put_transfer_namespace_project",
+            "put__api_v4_projects_id_transfer"
         ]
     },
     "GetProjectSettings": {
@@ -223,7 +280,9 @@
         "operations": [
             "get_namespace_project_tree",
             "get_namespace_project_tree_json",
-            "get_logs_tree_namespace_project_ref"
+            "get_logs_tree_namespace_project_ref",
+            "get__api_v4_projects_id_repository_tree",
+            "get_logs_file_namespace_project_ref"
         ]
     },
     "CompareBranches": {
@@ -231,14 +290,24 @@
         "operations": [
             "post__namespace_id_project_id_compare",
             "get_namespace_project_compare_index",
-            "get_namespace_project_compare"
+            "get_namespace_project_compare",
+            "get__api_v4_projects_id_repository_compare",
+            "get_namespace_project_compare_with_two_dots",
+            "get_diff_file_namespace_project_compare_index_json",
+            "get_diff_files_metadata_namespace_project_compare_index",
+            "get_diff_for_path_namespace_project_compare_index_json",
+            "get_diffs_stats_namespace_project_compare_index",
+            "get_diffs_stream_namespace_project_compare_index",
+            "get_signatures_namespace_project_compare_index",
+            "get_target_projects_namespace_project_json_compare_index"
         ]
     },
     "GetContributors": {
         "description": "View a repository's contributor graph",
         "operations": [
             "get_namespace_project_graph",
-            "get_namespace_project_graph_json"
+            "get_namespace_project_graph_json",
+            "get__api_v4_projects_id_repository_contributors"
         ]
     },
     "GetFile": {
@@ -246,50 +315,72 @@
         "operations": [
             "get_namespace_project_blob",
             "get_namespace_project_blob_json",
-            "get_namespace_project_raw"
+            "get_namespace_project_raw",
+            "get__api_v4_projects_id_repository_files_file_path",
+            "head__api_v4_projects_id_repository_files_file_path",
+            "get__api_v4_projects_id_repository_files_file_path_raw",
+            "get__api_v4_projects_id_repository_blobs_sha",
+            "get__api_v4_projects_id_repository_blobs_sha_raw"
         ]
     },
     "GetFileBlame": {
         "description": "View a file's blame",
         "operations": [
-            "get_namespace_project_blame"
+            "get_namespace_project_blame",
+            "get__api_v4_projects_id_repository_files_file_path_blame",
+            "head__api_v4_projects_id_repository_files_file_path_blame",
+            "get_namespace_project_blame_streaming",
+            "get_namespace_project_blame_page"
         ]
     },
     "CreateFile": {
         "description": "Create a file in a repository",
         "operations": [
-            "post_namespace_project_create_blob"
+            "post_namespace_project_create_blob",
+            "post__api_v4_projects_id_repository_files_file_path",
+            "post__api_v4_projects_id_repository_files_file_path_authorize",
+            "post__namespace_id_project_id_blob_id",
+            "post_namespace_project_create_dir"
         ]
     },
     "UpdateFile": {
         "description": "Edit a file in a repository",
         "operations": [
-            "put_namespace_project_update_blob"
+            "put_namespace_project_update_blob",
+            "put__api_v4_projects_id_repository_files_file_path",
+            "put__api_v4_projects_id_repository_files_file_path_authorize",
+            "put__namespace_id_project_id_blob_id"
         ]
     },
     "DeleteFile": {
         "description": "Delete a file from a repository",
         "operations": [
-            "delete__namespace_id_project_id_blob_id"
+            "delete__namespace_id_project_id_blob_id",
+            "delete__api_v4_projects_id_repository_files_file_path"
         ]
     },
     "ListSshKeys": {
         "description": "List your SSH keys",
         "operations": [
             "get_user_settings_ssh_keys",
-            "get_user_settings_ssh_key"
+            "get_user_settings_ssh_key",
+            "get__api_v4_user_keys",
+            "get__api_v4_user_keys_key_id"
         ]
     },
     "AddSshKey": {
         "description": "Add an SSH key to your account",
         "operations": [
-            "post__user_settings_ssh_keys"
+            "post__user_settings_ssh_keys",
+            "post__api_v4_user_keys"
         ]
     },
     "DeleteSshKey": {
         "description": "Delete one of your SSH keys",
         "operations": [
-            "delete__user_settings_ssh_keys_id"
+            "delete__user_settings_ssh_keys_id",
+            "delete__api_v4_user_keys_key_id",
+            "delete_revoke_user_settings_ssh_key"
         ]
     },
     "ListPersonalAccessTokens": {
@@ -297,7 +388,8 @@
         "operations": [
             "get_user_settings_personal_access_tokens",
             "get__api_v4_personal_access_tokens",
-            "get__api_v4_personal_access_tokens_id"
+            "get__api_v4_personal_access_tokens_id",
+            "get__api_v4_personal_access_tokens_self"
         ]
     },
     "ListProjectAccessTokens": {
@@ -323,31 +415,42 @@
     "CreatePersonalAccessToken": {
         "description": "Create a personal access token",
         "operations": [
-            "post__user_settings_personal_access_tokens"
+            "post__user_settings_personal_access_tokens",
+            "post__api_v4_user_personal_access_tokens",
+            "graphql_mutation_personalAccessTokenCreate"
         ]
     },
     "DeletePersonalAccessToken": {
         "description": "Revoke a personal access token",
         "operations": [
-            "delete__api_v4_personal_access_tokens_id"
+            "delete__api_v4_personal_access_tokens_id",
+            "delete__api_v4_personal_access_tokens_self",
+            "graphql_mutation_personalAccessTokenRevoke"
         ]
     },
     "RotatePersonalAccessToken": {
         "description": "Rotate a personal access token",
         "operations": [
-            "post__api_v4_personal_access_tokens_id_rotate"
+            "post__api_v4_personal_access_tokens_id_rotate",
+            "post__api_v4_personal_access_tokens_self_rotate",
+            "graphql_mutation_personalAccessTokenRotate"
         ]
     },
     "GetProfile": {
         "description": "View your profile settings",
         "operations": [
-            "get_user_settings_profile"
+            "get_user_settings_profile",
+            "get__api_v4_user"
         ]
     },
     "EditProfile": {
         "description": "Edit your profile settings",
         "operations": [
-            "patch__user_settings_profile"
+            "patch__user_settings_profile",
+            "put__api_v4_user_status",
+            "patch__api_v4_user_status",
+            "put__api_v4_user_avatar",
+            "put_update_username_profile"
         ]
     },
     "GetPreferences": {
@@ -361,7 +464,8 @@
         "description": "Edit your preferences",
         "operations": [
             "patch__profile_preferences",
-            "put__api_v4_user_preferences"
+            "put__api_v4_user_preferences",
+            "graphql_mutation_userPreferencesUpdate"
         ]
     },
     "ListIssues": {
@@ -369,7 +473,10 @@
         "operations": [
             "get__namespace_id_project_id_issues",
             "get__dashboard_issues",
-            "graphql_query_issues"
+            "graphql_query_issues",
+            "get__api_v4_issues",
+            "get__api_v4_projects_id_issues",
+            "get__namespace_id_project_id_work_items"
         ]
     },
     "GetIssue": {
@@ -378,56 +485,105 @@
             "get_namespace_project_issue",
             "get_namespace_project_issue_json",
             "graphql_query_issue",
-            "graphql_query_workItem"
+            "graphql_query_workItem",
+            "get__api_v4_projects_id_issues_issue_iid",
+            "get_namespace_project_work_item",
+            "get__api_v4_projects_id_issues_noteable_id_notes",
+            "get__api_v4_projects_id_issues_noteable_id_notes_note_id",
+            "get__api_v4_projects_id_issues_noteable_id_discussions",
+            "get__api_v4_projects_id_issues_noteable_id_discussions_discussion_id",
+            "get__api_v4_projects_id_issues_noteable_id_discussions_discussion_id_notes",
+            "get__api_v4_projects_id_issues_noteable_id_discussions_discussion_id_notes_note_id",
+            "get__api_v4_projects_id_issues_issue_iid_award_emoji",
+            "get__api_v4_projects_id_issues_issue_iid_award_emoji_award_id"
         ]
     },
     "CreateIssue": {
         "description": "Create an issue (work item)",
         "operations": [
-            "graphql_mutation_workItemCreate"
+            "graphql_mutation_workItemCreate",
+            "post__api_v4_projects_id_issues",
+            "post__namespace_id_project_id_issues",
+            "graphql_mutation_createIssue"
         ]
     },
     "EditIssue": {
         "description": "Edit an issue (work item)",
         "operations": [
-            "graphql_mutation_workItemUpdate"
+            "graphql_mutation_workItemUpdate",
+            "put__api_v4_projects_id_issues_issue_iid",
+            "patch__namespace_id_project_id_issues_id",
+            "graphql_mutation_updateIssue",
+            "graphql_mutation_issueSetAssignees",
+            "graphql_mutation_issueSetConfidential",
+            "graphql_mutation_issueSetDueDate",
+            "graphql_mutation_issueSetLocked",
+            "graphql_mutation_issueSetWeight",
+            "graphql_mutation_issueSetIteration",
+            "graphql_mutation_issueSetSeverity",
+            "graphql_mutation_issueSetCrmContacts",
+            "graphql_mutation_issueSetEscalationPolicy",
+            "graphql_mutation_issueSetEscalationStatus"
         ]
     },
     "DeleteIssue": {
         "description": "Delete an issue (work item)",
         "operations": [
-            "graphql_mutation_workItemDelete"
+            "graphql_mutation_workItemDelete",
+            "delete__api_v4_projects_id_issues_issue_iid",
+            "delete__namespace_id_project_id_issues_id"
         ]
     },
     "ToggleEmojiReaction": {
         "description": "Add or remove an emoji reaction",
         "operations": [
-            "graphql_mutation_awardEmojiToggle"
+            "graphql_mutation_awardEmojiToggle",
+            "graphql_mutation_awardEmojiAdd",
+            "graphql_mutation_awardEmojiRemove",
+            "post_toggle_award_emoji_namespace_project_issue",
+            "post_toggle_award_emoji_namespace_project_note",
+            "post__api_v4_projects_id_issues_issue_iid_award_emoji",
+            "delete__api_v4_projects_id_issues_issue_iid_award_emoji_award_id",
+            "post__api_v4_projects_id_issues_issue_iid_notes_note_id_award_emoji",
+            "delete__api_v4_projects_id_issues_issue_iid_notes_note_id_award_emoji_award_id"
         ]
     },
     "CreateIssueNote": {
         "description": "Comment on an issue",
         "operations": [
-            "graphql_mutation_createNote"
+            "graphql_mutation_createNote",
+            "post__api_v4_projects_id_issues_noteable_id_notes",
+            "post__api_v4_projects_id_issues_noteable_id_discussions",
+            "post__api_v4_projects_id_issues_noteable_id_discussions_discussion_id_notes",
+            "post_namespace_project_notes",
+            "graphql_mutation_createDiscussion"
         ]
     },
     "UpdateIssueNote": {
         "description": "Edit a comment",
         "operations": [
-            "graphql_mutation_updateNote"
+            "graphql_mutation_updateNote",
+            "put__api_v4_projects_id_issues_noteable_id_notes_note_id",
+            "put__api_v4_projects_id_issues_noteable_id_discussions_discussion_id_notes_note_id",
+            "put__api_v4_projects_id_issues_noteable_id_discussions_discussion_id",
+            "patch_namespace_project_note"
         ]
     },
     "DeleteIssueNote": {
         "description": "Delete a comment",
         "operations": [
-            "graphql_mutation_destroyNote"
+            "graphql_mutation_destroyNote",
+            "delete__api_v4_projects_id_issues_noteable_id_notes_note_id",
+            "delete__api_v4_projects_id_issues_noteable_id_discussions_discussion_id_notes_note_id",
+            "delete__namespace_id_project_id_notes_id"
         ]
     },
     "PreviewMarkdown": {
         "description": "Render the preview of a markdown editor",
         "operations": [
             "post_namespace_project_preview_markdown",
-            "post_group_preview_markdown"
+            "post_group_preview_markdown",
+            "post__api_v4_markdown"
         ]
     }
 }

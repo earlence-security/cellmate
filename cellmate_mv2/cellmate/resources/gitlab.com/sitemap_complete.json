@@ -78553,6 +78553,15 @@
    "post": {
     "operationId": "post__api_v4_user_personal_access_tokens",
     "summary": "Create a personal access token with limited scopes for the currently authenticated user",
+    "x-body-args": {
+     "selectedScopes": {
+      "type": "list[string]",
+      "source": {
+       "type": "request_body",
+       "path": "scopes"
+      }
+     }
+    },
     "x-layer": "grape",
     "x-source-file": "lib/api/users.rb:1699",
     "x-controller": "API::Users",
