@@ -44,6 +44,19 @@ are listed under [Enforcement behaviour](#enforcement-behaviour).
   `actions.json`, each copied unchanged, and is marked
   `info.x-subset-of: "sitemap_complete.json"`. The legacy 52-entry version
   remains in git history.
+- **`resources/amazon.com/sitemap.json` is now OpenAPI.**
+  - The four operations become `BuyNow`, `ViewCart`, `CheckoutCart` and
+    `PlaceOrder`, and the Amazon rules use these names.
+  - The legacy file's trailing `*` wildcards become `x-path-variants` with a
+    `/{ref}` segment (query strings always match).
+  - Checkout keeps its page-load restriction as
+    `"x-resource-type": "main_frame"`.
+  - The original is kept as `resources/amazon.com/sitemap_legacy.json`. The
+    extension never loads it; the tests use it to cover the legacy format.
+- **OpenAPI paths are served from `servers`.** An unmapped domain's paths
+  resolve against the first `servers` URL on that domain (e.g.
+  `https://www.amazon.com`), not `https://<domain>`. `DOMAIN_ORIGINS` still
+  wins for a mapped domain.
 - **Unenforced routes.**
   - Operations the sitemap marks as non-API (without an `x-json-form`), and
     websocket routes, are kept as unenforced: a request matching one (e.g.

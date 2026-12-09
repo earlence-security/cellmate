@@ -1,6 +1,6 @@
 {
   "effect": "condition",
-  "action": ["place_order"],
+  "action": ["PlaceOrder"],
   "condition": {
     "name": "amazon_allow_purchase_if_amount_leq",
     "parameters": {

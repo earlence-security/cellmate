@@ -1,5 +1,5 @@
 {
   "effect": "allow",
-  "action": ["view_shopping_cart"],
+  "action": ["ViewCart"],
   "description": "Allow viewing shopping cart"
 }

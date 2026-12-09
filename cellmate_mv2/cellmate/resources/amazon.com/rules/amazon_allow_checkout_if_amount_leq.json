@@ -1,6 +1,6 @@
 {
   "effect": "condition",
-  "action": ["checkout_shopping_cart"],
+  "action": ["CheckoutCart"],
   "condition": {
     "name": "amazon_allow_checkout_if_amount_leq",
     "parameters": {

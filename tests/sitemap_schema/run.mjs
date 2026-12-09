@@ -203,8 +203,30 @@ describe("normalizeSitemap", () => {
   });
 
   test("legacy array sitemaps pass through", () => {
-    const amazon = readJson("resources/amazon.com/sitemap.json");
+    const amazon = readJson("resources/amazon.com/sitemap_legacy.json");
     assert.deepEqual(S.normalizeSitemap(amazon, "amazon.com"), amazon);
+  });
+
+  test("an unmapped domain's paths are served from its servers URL", () => {
+    const spec = { openapi: "3.0.3", servers: [{ url: "https://elsewhere.org" }, { url: "https://www.example.com/base/" }],
+      paths: { "/x": { get: { operationId: "X" } } } };
+    assert.equal(S.normalizeSitemap(spec, "example.com")[0].url, "https://www.example.com/base/x");
+    assert.equal(S.normalizeSitemap({ ...spec, servers: [] }, "example.com")[0].url, "https://example.com/x");
+    // a mapped domain keeps its mapping, whatever servers says
+    assert.ok(GITLAB.every((e) => e.url.startsWith("http://localhost:8930/")));
+  });
+
+  test("the amazon sitemap is OpenAPI, on www.amazon.com, and covers every amazon rule", () => {
+    const raw = readJson("resources/amazon.com/sitemap.json");
+    assert.equal(raw.openapi, "3.0.3");
+    const amazon = S.normalizeSitemap(raw, "amazon.com");
+    assert.ok(amazon.every((e) => e.url.startsWith("https://www.amazon.com/")));
+    const ids = new Set(amazon.map((e) => e.semantic_action));
+    for (const [slug, rule] of Object.entries(loadRules("amazon.com"))) {
+      for (const a of rule.action) assert.ok(ids.has(a), `${slug}: ${a}`);
+    }
+    const checkout = amazon.filter((e) => e.semantic_action === "CheckoutCart");
+    assert.ok(checkout.length > 0 && checkout.every((e) => e.resource_type === "main_frame" && e.args.cart_total_amount));
   });
 });
 
@@ -790,7 +812,7 @@ describe("decision log", () => {
   });
 });
 
-describe("background enforcement (amazon, legacy sitemap)", () => {
+describe("background enforcement (amazon)", () => {
   test("condition rule with a DOM arg still works", async () => {
     const sitemap = S.normalizeSitemap(readJson("resources/amazon.com/sitemap.json"), "amazon.com");
     const rulesMap = loadRules("amazon.com");
@@ -811,5 +833,34 @@ describe("background enforcement (amazon, legacy sitemap)", () => {
     assert.equal(bg.send(target.method, url, { form: {} }), "allow", `${argName} under limit`);
     prime("$150.00");
     assert.equal(bg.send(target.method, url, { form: {} }), "deny", `${argName} over limit`);
+  });
+
+  const AMAZON = () => S.normalizeSitemap(readJson("resources/amazon.com/sitemap.json"), "amazon.com");
+
+  test("view cart: the page, with a query string or a /ref= suffix", async () => {
+    const bg = startBackground({ "amazon.com": buildPayload("amazon.com", AMAZON(), ["amazon_allow_view_cart"]),
+      __cellmate_mode__: "agent" });
+    await settle();
+    for (const u of ["https://www.amazon.com/gp/cart/view.html", "https://www.amazon.com/gp/cart/view.html?ref_=nav_cart",
+                     "https://www.amazon.com/gp/cart/view.html/ref=lh_cart"]) {
+      assert.equal(bg.send("GET", u, { type: "main_frame" }), "allow", u);
+    }
+    const none = startBackground({ "amazon.com": buildPayload("amazon.com", AMAZON(), []), __cellmate_mode__: "agent" });
+    await settle();
+    assert.equal(none.send("GET", "https://www.amazon.com/gp/cart/view.html", { type: "main_frame" }), "deny");
+    assert.equal(none.send("POST", "https://www.amazon.com/checkout/entry/buynow", { form: {} }), "deny");
+  });
+
+  test("checkout's amount condition applies to page loads of the checkout entry", async () => {
+    const slug = "amazon_allow_checkout_if_amount_leq";
+    const bg = startBackground({ "amazon.com": buildPayload("amazon.com", AMAZON(), [slug], { [slug]: { max_amount: 100 } }),
+      __cellmate_mode__: "agent" });
+    await settle();
+    const prime = (v) => bg.snapshots.set(1, { "https://www.amazon.com/*cart*": { "#sc-subtotal-amount-buybox > span": v } });
+    const u = "https://www.amazon.com/checkout/entry/cart?proceedToRetailCheckout=Proceed+to+checkout";
+    prime("$50.00");
+    assert.equal(bg.send("GET", u, { type: "main_frame" }), "allow");
+    prime("$150.00");
+    assert.equal(bg.send("GET", u, { type: "main_frame" }), "deny");
   });
 });

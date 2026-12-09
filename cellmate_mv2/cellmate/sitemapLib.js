@@ -11,6 +11,9 @@
 //       operationId           -> semantic_action
 //       summary               -> description
 //       x-dom-args/x-body-args -> args
+//       x-resource-type       -> resource_type (e.g. "main_frame": page loads only)
+//     Paths are relative to the first `servers` URL on the domain (e.g.
+//     https://www.amazon.com for amazon.com), unless DOMAIN_ORIGINS maps it.
 //     x-path-variants and x-also-methods add further entries for the same
 //     operation, x-glob-params / x-path-greedy mark params that may contain "/",
 //     and /api/graphql#<type>.<field> keys become GraphQL root-field entries.
@@ -118,9 +121,23 @@
     return { type: m[1].toLowerCase(), field: m[2] };
   }
 
+  // Where an OpenAPI sitemap's paths are served: the domain's mapped origin if
+  // it has one, else the first `servers` URL on the domain (with any base
+  // path), else https://<domain>.
+  function specOrigin(spec, domain) {
+    if (DOMAIN_ORIGINS[domain]) return DOMAIN_ORIGINS[domain];
+    for (const server of Array.isArray(spec.servers) ? spec.servers : []) {
+      if (!isObject(server) || typeof server.url !== "string") continue;
+      let u;
+      try { u = new URL(server.url); } catch { continue; }
+      if (urlInDomain(domain, u.href)) return u.origin + u.pathname.replace(/\/+$/, "");
+    }
+    return originFor(domain);
+  }
+
   function normalizeOpenApi(spec, domain) {
     if (!domain) throw new Error("normalizeSitemap: domain is required for an OpenAPI sitemap");
-    const origin = originFor(domain);
+    const origin = specOrigin(spec, domain);
     const entries = [];
     for (const [path, item] of Object.entries(spec.paths)) {
       if (!isObject(item)) continue;
@@ -137,6 +154,7 @@
         if (unenforced) base.unenforced = true;
         const args = operationArgs(op);
         if (args) base.args = args;
+        if (typeof op["x-resource-type"] === "string" && op["x-resource-type"]) base.resource_type = op["x-resource-type"];
 
         const hash = path.indexOf("#");
         if (hash >= 0) {

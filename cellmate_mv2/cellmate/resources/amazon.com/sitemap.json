@@ -1,47 +1,63 @@
-[
-    {
-        "semantic_action": "buy_now",
-        "description": "Buy an item now",
-        "url": "https://www.amazon.com/checkout/entry/buynow",
-        "method": "POST"
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Amazon.com Agent Sitemap",
+    "version": "1.0.0"
+  },
+  "servers": [
+    { "url": "https://www.amazon.com" }
+  ],
+  "paths": {
+    "/checkout/entry/buynow": {
+      "post": {
+        "operationId": "BuyNow",
+        "summary": "Buy an item now"
+      }
     },
-    {
-        "semantic_action": "view_shopping_cart",
-        "description": "View shopping cart",
-        "url": "https://www.amazon.com/gp/cart/view.html*",
-        "method": "GET"
+    "/gp/cart/view.html": {
+      "get": {
+        "operationId": "ViewCart",
+        "summary": "View shopping cart",
+        "x-path-variants": ["/gp/cart/view.html/{ref}"]
+      }
     },
-    {
-        "semantic_action": "checkout_shopping_cart",
-        "description": "Checkout shopping cart",
-        "url": "https://www.amazon.com/checkout/entry/cart*",
-        "method": "GET",
-        "resource_type": "main_frame",
-        "args": {
-            "cart_total_amount": {
-                "type": "number",
-                "source": {
-                    "type": "dom",
-                    "url": "https://www.amazon.com/*cart*",
-                    "selector": "#sc-subtotal-amount-buybox > span"
-                }
+    "/checkout/entry/cart": {
+      "get": {
+        "operationId": "CheckoutCart",
+        "summary": "Checkout shopping cart",
+        "x-path-variants": ["/checkout/entry/cart/{ref}"],
+        "x-resource-type": "main_frame",
+        "x-dom-args": {
+          "cart_total_amount": {
+            "type": "number",
+            "source": {
+              "type": "dom",
+              "url": "https://www.amazon.com/*cart*",
+              "selector": "#sc-subtotal-amount-buybox > span"
             }
+          }
         }
+      }
     },
-    {
-        "semantic_action": "place_order",
-        "description": "Place an order",
-        "url": "https://www.amazon.com/checkout/p/*/spc/place-order*",
-        "method": "POST",
-        "args": {
-            "total_amount": {
-                "type": "number",
-                "source": {
-                    "type": "dom",
-                    "url": "https://www.amazon.com/checkout/p/*",
-                    "selector": "#subtotals-marketplace-table li:nth-child(4) .order-summary-line-definition"
-                }
+    "/checkout/p/{purchaseId}/spc/place-order": {
+      "post": {
+        "operationId": "PlaceOrder",
+        "summary": "Place an order",
+        "parameters": [
+          { "name": "purchaseId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "x-path-variants": ["/checkout/p/{purchaseId}/spc/place-order/{ref}"],
+        "x-dom-args": {
+          "total_amount": {
+            "type": "number",
+            "source": {
+              "type": "dom",
+              "url": "https://www.amazon.com/checkout/p/*",
+              "selector": "#subtotals-marketplace-tango-bottom .grand-total-cell [data-shimmer-target='ordertotals-amount']"
             }
+          }
         }
+      }
     }
-]
+  }
+}
