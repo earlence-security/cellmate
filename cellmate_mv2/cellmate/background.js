@@ -533,8 +533,44 @@ chrome.webRequest.onBeforeRequest.addListener(
   ["blocking", "requestBody"]
 );
 
+// Rack/Grape route a POST as another verb when it carries a method-override
+// HEADER, exactly as they do for the `_method` body field that candidateMethods
+// normalizes. onBeforeRequest cannot read headers, so the header form is caught
+// here: re-match the policy as the overridden method and cancel if that method
+// would be denied. Without this a denied PUT/PATCH/DELETE can be smuggled as a
+// POST plus one of these headers.
+const METHOD_OVERRIDE_HEADERS = new Set([
+  "x-http-method-override", "x-http-method", "x-method-override",
+]);
+const OVERRIDABLE_METHODS = new Set([
+  "GET", "HEAD", "PUT", "POST", "DELETE", "OPTIONS", "PATCH",
+]);
+
+function overrideMethodFromHeaders(headers) {
+  for (const h of headers || []) {
+    if (METHOD_OVERRIDE_HEADERS.has(String(h.name).toLowerCase())) {
+      const v = String(h.value || "").trim().toUpperCase();
+      if (OVERRIDABLE_METHODS.has(v)) return v;
+    }
+  }
+  return null;
+}
+
 chrome.webRequest.onBeforeSendHeaders.addListener(
   function onBeforeSendHeaders(details) {
+    if (currentMode === "agent" && !isFromExtension(details)
+        && (details.url.startsWith("http://") || details.url.startsWith("https://"))
+        && String(details.method).toUpperCase() === "POST") {
+      const override = overrideMethodFromHeaders(details.requestHeaders);
+      if (override && override !== "POST") {
+        const result = findTargetForRequest(override, details.url, null, details.type);
+        if (result && (result.error || result.matches.some((m) => m.decision === "deny"))) {
+          console.log("[bg] DENY (method-override header " + override + "):", details.method, details.url);
+          logDecision(details, result.domain || null, "deny", "method-override header " + override);
+          return { cancel: true };
+        }
+      }
+    }
     if (isFromExtension(details) || pendingActionsByRequestId.get(details.requestId) !== "allow_public") {
       return { requestHeaders: details.requestHeaders };
     }
